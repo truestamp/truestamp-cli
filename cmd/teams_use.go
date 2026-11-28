@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/truestamp/truestamp-cli/internal/inputsrc"
 	"os"
@@ -74,13 +75,13 @@ func runTeamsUse(cmd *cobra.Command, args []string) error {
 		if !inputsrc.IsStdinTerminal() {
 			return fmt.Errorf("interactive picker requires a TTY; pass an explicit id (truestamp teams use <id>)")
 		}
-		picked, err := pickTeamInteractive(cmd.Context(), cfg)
-		if err != nil {
+		picked, err := pickTeamInteractive(cmd.Context(), cfg, "")
+		if err != nil && !errors.Is(err, errPickerAborted) {
 			return teamRenderError(cmd, err, silent)
 		}
 		if picked == "" {
-			// User cancelled the picker (Esc). Treat as a no-op silent
-			// success, exit 0 so chained commands don't see a failure.
+			// The user quit the picker (ctrl+c), or has no team to pick:
+			// a no-op, exit 0 so chained commands don't see a failure.
 			ui.Fprintln(cmd.ErrOrStderr(), ui.FaintStyle().Render("  Cancelled."))
 			return nil
 		}
@@ -136,10 +137,16 @@ func runTeamsUse(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// errPickerAborted is pickTeamInteractive's answer when the user quits
+// the picker with ctrl+c, huh's only quit key.
+var errPickerAborted = errors.New("team picker cancelled")
+
 // pickTeamInteractive runs a huh.Select over the user's memberships
-// and returns the picked team id, or the empty string if the user
-// cancelled. Errors only on transport / fetch failures.
-func pickTeamInteractive(ctx context.Context, cfg teams.Config) (string, error) {
+// and returns the picked team id. With skipLabel set, the picker ends
+// with an option of that label that picks no team (""). It returns ""
+// when the user has no memberships, errPickerAborted when the user quits
+// with ctrl+c, and an error for a failed fetch or form.
+func pickTeamInteractive(ctx context.Context, cfg teams.Config, skipLabel string) (string, error) {
 	memberships, err := fetchMyMembershipsCtx(ctx, cfg)
 	if err != nil {
 		return "", err
@@ -176,6 +183,9 @@ func pickTeamInteractive(ctx context.Context, cfg teams.Config) (string, error) 
 		}
 		options = append(options, huh.NewOption(label, m.TeamID))
 	}
+	if skipLabel != "" {
+		options = append(options, huh.NewOption(skipLabel, ""))
+	}
 
 	var picked string
 	form := huh.NewForm(
@@ -189,13 +199,18 @@ func pickTeamInteractive(ctx context.Context, cfg teams.Config) (string, error) 
 	).WithTheme(ui.HuhTheme())
 
 	if err := form.Run(); err != nil {
-		// huh returns a sentinel for ESC cancellation in some versions;
-		// treat any error from Run() as cancel for UX simplicity (the
-		// user can re-run the command). Transport errors above are
-		// already surfaced before this point.
-		return "", nil
+		return "", pickerError(err)
 	}
 	return picked, nil
+}
+
+// pickerError classes the error huh's form.Run returned: ctrl+c, huh's
+// only quit key, is errPickerAborted; anything else failed the form.
+func pickerError(err error) error {
+	if errors.Is(err, huh.ErrUserAborted) {
+		return errPickerAborted
+	}
+	return fmt.Errorf("team picker: %w", err)
 }
 
 func init() {

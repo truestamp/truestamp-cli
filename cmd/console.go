@@ -5,6 +5,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/truestamp/truestamp-cli/internal/inputsrc"
 	"os"
@@ -58,12 +59,16 @@ func runConsole(cmd *cobra.Command, _ []string) error {
 	// is configured. Non-TTY callers fall through to the existing
 	// personal-team-fallback behaviour. The picker writes the chosen
 	// team id to config.toml so subsequent invocations skip this
-	// path. The picker is opt-out for users who explicitly want the
-	// server's personal-team auto-fallback: hitting Esc dismisses
-	// the picker without persisting.
+	// path. Its last option skips it for users who want the server's
+	// personal-team fallback, writing nothing; ctrl+c quits without
+	// opening the console.
 	activeTeamID := appConfig.Team
 	if activeTeamID == "" && inputsrc.IsStdinTerminal() {
 		picked, err := promptForFirstRunTeam(cmd.Context())
+		if errors.Is(err, errPickerAborted) {
+			ui.Fprintln(cmd.ErrOrStderr(), ui.FaintStyle().Render("  Cancelled."))
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -117,8 +122,8 @@ func runConsole(cmd *cobra.Command, _ []string) error {
 
 // promptForFirstRunTeam fetches the user's memberships and runs the
 // huh picker over them. Returns the picked team id, or the empty
-// string when the user cancelled (Esc) or has no memberships. Errors
-// only on transport / fetch failures; an empty membership list
+// string when the user skipped the picker or has no memberships, and
+// errPickerAborted when the user quit it with ctrl+c. A failed fetch
 // degrades to the empty-string return + a faint stderr hint.
 func promptForFirstRunTeam(ctx context.Context) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -146,7 +151,6 @@ func promptForFirstRunTeam(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
-	// Use the same picker the team_set subcommand uses. Returning
-	// "" from the picker is a graceful Esc-cancel.
-	return pickTeamInteractive(pctx, cfg)
+	// The same picker `teams use` runs, with a last option that skips it.
+	return pickTeamInteractive(pctx, cfg, "Skip  ·  use your personal team, save nothing")
 }

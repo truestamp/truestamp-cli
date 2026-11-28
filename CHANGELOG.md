@@ -53,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ctrl+c at the console's first-run team picker quits.** It used to
+  skip the picker and open the console. The picker's last option, Skip,
+  now leaves the server's personal-team fallback in place and writes
+  nothing to `config.toml`, the opt-out Esc was documented to give but
+  never did. A picker that fails to run, in the console or in `teams
+  use`, is reported as an error instead of taken as a cancel.
 - **get.truestamp.com names the license as Apache-2.0.** The installer
   page still listed MIT, a line the 0.14.0 relicense missed; `LICENSE` has
   been the Apache License 2.0 since that release.
