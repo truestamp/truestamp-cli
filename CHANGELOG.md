@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies and tools bumped.** bubbletea 2.2.0, with
+  `charmbracelet/x/ansi` 0.12.0. Tools: cosign 3.1.6, which signs the
+  release. Workflows: `jdx/mise-action` v5.3.0. pflag stays at 1.0.10:
+  1.1.0 is still its latest release, and both issues that keep it out,
+  spf13/pflag#544 and #454, are open.
+
 ### Fixed
 
 - **get.truestamp.com names the license as Apache-2.0.** The installer
