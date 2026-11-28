@@ -1348,7 +1348,7 @@ truestamp teams create -n "Acme Ops" --json
 # persisted, so a typo or a revoked membership refuses to write.
 truestamp teams use 01a0db60-0000-7000-8000-000000000001
 
-# No id on a TTY opens an interactive picker; Esc cancels without writing
+# No id on a TTY opens an interactive picker; ctrl+c cancels without writing
 truestamp teams use
 
 # Clear the active team (the server falls back to your personal team)
@@ -1514,8 +1514,9 @@ bubbletea: error opening TTY: bubbletea: could not open TTY: open /dev/tty: devi
 
 Before the TUI starts, when no team is configured **and** stdin is a TTY, the
 console opens the same interactive team picker `truestamp teams use` uses and
-persists the choice to `config.toml`. Esc dismisses it without writing,
-leaving the server's personal-team fallback in place.
+persists the choice to `config.toml`. Its last option, Skip, writes nothing
+and leaves the server's personal-team fallback in place; ctrl+c quits without
+opening the console.
 
 ### Keys
 

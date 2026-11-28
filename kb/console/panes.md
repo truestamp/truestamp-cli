@@ -31,7 +31,9 @@ already built, tagged with `component=console`.
 Before the TUI starts, when no team is configured **and** stdin is a
 TTY, `cmd/console.go` runs the same `huh` team picker
 `truestamp teams use` uses and persists the choice to `config.toml`.
-Cancelling (Esc) leaves the server's personal-team fallback in place.
+Its last option, Skip, writes nothing and leaves the server's
+personal-team fallback in place; ctrl+c (huh's only quit key) quits
+without opening the console.
 
 ## Four panes
 
