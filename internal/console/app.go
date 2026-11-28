@@ -5,10 +5,10 @@ package console
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -18,9 +18,13 @@ import (
 	"github.com/truestamp/truestamp-cli/internal/auth"
 	"github.com/truestamp/truestamp-cli/internal/console/chrome"
 	"github.com/truestamp/truestamp-cli/internal/console/keys"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
 	"github.com/truestamp/truestamp-cli/internal/logging"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 )
+
+// connectTimeout bounds opening the first stream, up to its welcome.
+const connectTimeout = 15 * time.Second
 
 // Run launches the interactive console TUI. Blocks until the user quits.
 func Run(ctx context.Context, opts Options) error {
@@ -28,30 +32,14 @@ func Run(ctx context.Context, opts Options) error {
 	if logger == nil {
 		logger = logging.Discard()
 	}
-
-	wsOpts := wschannel.Options{URL: opts.WSURL, Logger: logger}
-	switch {
-	case opts.Authorizer != nil && opts.Authorizer.Mode() == auth.ModeOAuth:
-		// OAuth: a per-dial fresh token, passed as the `access_token`
-		// query param on the upgrade because a Phoenix WS upgrade can't
-		// expose the Authorization header to the socket. A dead session
-		// is fatal (stop retrying → prompt re-login).
-		wsOpts.BearerToken = opts.Authorizer.BearerToken
-		wsOpts.ForceRefresh = opts.Authorizer.ForceRefresh
-		wsOpts.AccessTokenExpiry = opts.Authorizer.AccessTokenExpiry
-		wsOpts.FatalDialErr = func(err error) bool { return errors.Is(err, auth.ErrSessionExpired) }
-	case opts.Authorizer != nil:
-		// API-key mode: resolve the key once for query-param auth.
-		key, kerr := opts.Authorizer.BearerToken(ctx)
-		if kerr != nil {
-			return fmt.Errorf("resolving credential: %w", kerr)
-		}
-		wsOpts.APIKey = key
+	azr := opts.Authorizer
+	if azr == nil {
+		azr = auth.Default()
 	}
 
-	client, err := wschannel.New(wsOpts)
+	client, err := sse.New(sse.Options{URL: opts.EventsURL, Authorizer: azr, Logger: logger})
 	if err != nil {
-		return fmt.Errorf("wschannel.New: %w", err)
+		return fmt.Errorf("sse.New: %w", err)
 	}
 
 	mdl := newModel(client, opts, logger)
@@ -65,60 +53,69 @@ func Run(ctx context.Context, opts Options) error {
 	// /PgDn/g/G) handles the waterfall fine without a trackpad.
 	p := tea.NewProgram(mdl, tea.WithContext(ctx))
 
-	// Run Connect in a goroutine after the program has started, so the
-	// initial render can show "connecting…" immediately.
+	// Open the first stream in a goroutine after the program has started,
+	// so the initial render can show "connecting…" immediately.
 	go func() {
-		connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
 		defer cancel()
-		raw, err := client.Connect(connectCtx)
-		if err != nil {
-			logger.Warn("console connect failed", "err", err.Error())
-			p.Send(connectFailedMsg{Err: err})
-			return
+		msgs := connect(connectCtx, client, opts.ActiveTeamID, logger)
+		for _, msg := range msgs {
+			p.Send(msg)
 		}
-		var w Welcome
-		if jerr := json.Unmarshal(raw, &w); jerr != nil {
-			p.Send(connectFailedMsg{Err: fmt.Errorf("decode welcome: %w", jerr)})
-			return
-		}
-		logger.Info("console connected", "ws_url", opts.WSURL)
-		// Join the auxiliary clock topic on the same socket. Any
-		// failure here is non-fatal: the lobby still works without the
-		// header clock; log it and move on.
-		if _, jerr := client.JoinTopic(connectCtx, clockTopic); jerr != nil {
-			logger.Warn("clock topic join failed", "err", jerr.Error())
-		}
-		p.Send(welcomeMsg{Welcome: w})
 	}()
 
 	_, runErr := p.Run()
-	_ = client.Close()
+	client.Close()
 	return runErr
+}
+
+// connect opens the first stream, for the configured team. When the
+// server refuses that team, the stream is opened for the server's default
+// team instead and the refusal is told on the Teams pane. The stream set
+// is empty: the catalog is in the welcome, and the Monitor then asks for
+// all of it.
+func connect(ctx context.Context, client *sse.Client, team string, logger *slog.Logger) []tea.Msg {
+	var msgs []tea.Msg
+	raw, err := client.Connect(ctx, sse.Subscription{Tenant: team})
+	var apiErr *jsonapi.APIError
+	if team != "" && errors.As(err, &apiErr) && apiErr.Header == "tenant" {
+		msgs = append(msgs, switchFailure(team, err))
+		raw, err = client.Connect(ctx, sse.Subscription{})
+	}
+	if err != nil {
+		logger.Warn("console connect failed", "err", err.Error())
+		return append(msgs, connectFailedMsg{Err: err})
+	}
+	w, err := decodeWelcome(raw)
+	if err != nil {
+		return append(msgs, connectFailedMsg{Err: fmt.Errorf("decode welcome: %w", err)})
+	}
+	logger.Info("console connected")
+	return append(msgs, welcomeMsg{Welcome: w})
 }
 
 // Options carries the runtime configuration into the TUI.
 type Options struct {
-	WSURL string
+	// EventsURL is the event stream's URL, {base}/api/events.
+	EventsURL string
 
-	// Authorizer supplies the WebSocket credential: OAuth (`access_token`
-	// query param, refreshed per dial) or API key (`api_key` query param).
-	// The Teams pane's HTTP calls use the process-wide auth.Default()
-	// independently.
+	// Authorizer supplies the credential of the event stream and of every
+	// JSON:API call (OAuth or API key, as the Authorization header).
+	// Defaults to auth.Default().
 	Authorizer auth.Authorizer
 
 	// APIURL is the base JSON:API URL (e.g. https://www.truestamp.com/api/json).
-	// Threaded into the Teams pane so it can call ListMyMemberships /
-	// GetTeam without re-importing the top-level config package.
+	// Threaded into the Teams and New Item panes so they can call the
+	// JSON:API without re-importing the top-level config package.
 	APIURL string
 
-	// ActiveTeamID is the team id currently stored in config.toml. The
-	// Teams pane uses this to mark the row in the membership list and
-	// drive the access-loss check on startup. May be empty when no
-	// team has been configured yet.
+	// ActiveTeamID is the team id currently stored in config.toml: the
+	// first stream is opened for it. May be empty when no team has been
+	// configured yet.
 	ActiveTeamID string
 
 	// Logger receives diagnostic / postmortem entries from the
-	// wschannel transport and from the TUI itself. May be nil, the
+	// stream client and from the TUI itself. May be nil, the
 	// TUI substitutes a discard logger so panes can call Log methods
 	// unconditionally.
 	Logger *slog.Logger
@@ -175,7 +172,7 @@ func (p pane) title() string {
 
 // model is the root Bubble Tea model.
 type model struct {
-	client *wschannel.Client
+	client *sse.Client
 	opts   Options
 	log    *slog.Logger
 
@@ -184,15 +181,9 @@ type model struct {
 	welcome Welcome
 	connErr error
 
-	// Latest server-time tick from the `console:clock` topic. Zero
-	// value means "no tick received yet", we render a placeholder
-	// rather than the local clock so users always know it's a server
-	// time, never a client guess.
-	serverTime time.Time
-
 	// Reconnect bookkeeping. Populated by reconnectingMsg events from
-	// the wschannel session loop and consumed by the header countdown
-	// and the Monitor pane's outage markers.
+	// the stream client and consumed by the header countdown and the
+	// Monitor pane's outage markers.
 	reconnectAttempt int
 	nextAttemptAt    time.Time
 	disconnectedAt   time.Time
@@ -225,9 +216,8 @@ type model struct {
 	// scope is the canonical "what team am I on" state, shared across
 	// the chrome header, the Connection pane's scope rows, and the
 	// Teams pane's renderer. Mutated only inside Update, via
-	// model.applyWelcomeToScope and the applyTeamAccess /
-	// applyTeamSwitched helpers on activeScope. Panes read from it in
-	// their View().
+	// model.applyWelcomeToScope and activeScope.applyTeamAccess. Panes
+	// read from it in their View().
 	scope activeScope
 
 	// Pane-specific state.
@@ -247,7 +237,7 @@ const (
 	connFailed
 )
 
-func newModel(client *wschannel.Client, opts Options, log *slog.Logger) *model {
+func newModel(client *sse.Client, opts Options, log *slog.Logger) *model {
 	theme := chrome.NewTheme()
 	appKeys := keys.NewAppKeys()
 	m := &model{
@@ -266,12 +256,9 @@ func newModel(client *wschannel.Client, opts Options, log *slog.Logger) *model {
 		teamCreateKeys:      keys.NewTeamCreateKeys(appKeys),
 		connKeys:            keys.NewConnectionKeys(appKeys),
 	}
-	// Seed the shared active-team state with the user's config-time
-	// preference. Welcome / scope.switch_team replies fill in the
-	// rest.
-	m.scope = activeScope{PreferredID: opts.ActiveTeamID}
+	// The stream's welcome fills in the shared active-team state.
 	m.monitor = newMonitorModel(client, log)
-	m.newItem = newNewItemModel(client)
+	m.newItem = newNewItemModel(client, opts.APIURL, &m.scope)
 	m.team = newTeamModel(opts.APIURL, &m.scope, client)
 	m.connection = newConnectionModel(opts.LogFilePath, opts.ConfigFilePath, opts.HealthTargets, &m.scope)
 	return m
@@ -282,9 +269,14 @@ func (m *model) Init() tea.Cmd {
 	// Batching the form's Init at the root keeps the New Item pane
 	// in a renderable state from the first frame. The Teams pane
 	// also kicks off its initial GET /memberships + access-check
-	// fetches so the membership table populates while the WS dial
-	// proceeds in parallel.
-	return tea.Batch(m.newItem.form.Init(), m.team.Init())
+	// fetches so the membership table populates while the stream
+	// opens in parallel. The clock tick re-renders the header clock.
+	return tea.Batch(m.newItem.form.Init(), m.team.Init(), clockTickCmd())
+}
+
+// clockTickCmd schedules the next header clock re-render.
+func clockTickCmd() tea.Cmd {
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return clockTickMsg{} })
 }
 
 // outageMarkerInterval gates how often we drop a synthetic "server
@@ -389,24 +381,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.welcome = msg.Welcome
 		m.monitor.applyWelcome(msg.Welcome)
 		m.connection.applyWelcome(msg.Welcome)
-		// Reconcile the shared scope state with the welcome envelope.
-		// Two outcomes: if the user's config preference matches the
-		// server scope, fetch team details over REST so the header /
-		// Connection / Teams panes have name + role to render. If
-		// they differ, fire scope.switch_team to align the server to
-		// the user's config preference. Either way, all panes read
-		// the resulting state from m.scope.
-		teamCmd := m.applyWelcomeToScope(msg.Welcome)
 		return m, tea.Batch(
 			m.monitor.subscribeAllStreams(),
-			teamCmd,
+			m.applyWelcomeToScope(msg.Welcome),
 			waitForPush(m.client),
 		)
 
 	case connectFailedMsg:
 		m.state = connFailed
 		m.connErr = msg.Err
-		m.connection.setConnError(msg.Err, m.opts.WSURL)
+		m.connection.setConnError(msg.Err, m.opts.EventsURL)
 		// Surface the diagnostic pane so the user sees the friendly
 		// error explanation immediately, not a cryptic header banner.
 		// They can still tab back to Monitor / New Item if they want
@@ -432,34 +416,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case clockTickMsg:
-		m.serverTime = msg.At
-		return m, waitForPush(m.client)
+		return m, clockTickCmd()
 
 	case rejoinedMsg:
-		// Reconnect just succeeded for this topic. The lobby needs its
-		// subscriptions replayed; other topics (like clock) only need
-		// the rejoin itself, which the client already did.
-		var cmd tea.Cmd
-		if msg.Topic == lobbyTopic {
-			cmd = m.monitor.replayAfterReconnect()
-		}
-		// Cap the outage with a closing marker and tally the cycle
-		// the first time we observe a successful rejoin per outage,
-		// rejoinedMsg fires once per topic but this only counts once.
-		if !m.disconnectedAt.IsZero() {
-			downtime := time.Since(m.disconnectedAt)
-			m.monitor.appendOutageMarker(m.disconnectedAt, time.Now(), true)
-			m.connection.recordReconnect(downtime)
-			m.log.Info("reconnect succeeded",
-				"downtime", downtime.String(),
-				"attempts", m.reconnectAttempt)
-		}
-		m.state = connConnected
-		m.reconnectAttempt = 0
-		m.nextAttemptAt = time.Time{}
-		m.disconnectedAt = time.Time{}
-		m.lastOutageMark = time.Time{}
-		return m, tea.Batch(cmd, waitForPush(m.client))
+		// The stream that ended is open again, for the same streams and
+		// team, so nothing needs replaying.
+		m.closeOutage()
+		return m, waitForPush(m.client)
 
 	case reconnectingMsg:
 		if m.disconnectedAt.IsZero() {
@@ -491,27 +454,57 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, reconnectTickCmd()
 
 	case tokenRefreshingMsg:
-		// The OAuth access token expired; the client is transparently
-		// re-dialling with a refreshed token. The reconnect events that
-		// follow drive the visible header status, just keep pumping.
-		m.log.Info("oauth access token expired; refreshing session in-band")
+		// The server ended the stream at the OAuth access token's expiry;
+		// the client is refreshing the token and reopening the stream.
+		// The reconnect events that follow drive the visible header
+		// status, just keep pumping.
+		m.log.Info("oauth access token expired; refreshing and reopening the stream")
 		return m, waitForPush(m.client)
 
 	case authFailedMsg:
-		// The OAuth session is permanently dead; the client stopped
+		// The credential can no longer open a stream; the client stopped
 		// reconnecting. Surface a clear re-login prompt on the
 		// Connection pane.
 		m.state = connFailed
-		m.connErr = fmt.Errorf("OAuth session expired, run `truestamp auth login`, then reopen the console")
-		m.connection.setConnError(m.connErr, m.opts.WSURL)
-		m.log.Warn("oauth session dead; reconnect stopped", "reason", msg.Reason)
-		return m, m.activatePane(paneConnection)
+		m.connErr = authFailure(msg.Reason)
+		m.connection.setConnError(m.connErr, m.opts.EventsURL)
+		m.log.Warn("credential refused; reconnect stopped", "reason", msg.Reason)
+		return m, tea.Batch(m.activatePane(paneConnection), waitForPush(m.client))
+
+	case refusedMsg:
+		// The server refused to reopen the stream. A refusal of the team
+		// (the user lost the membership the stream was open for) falls
+		// back to the default team; a 403 that names no header, while the
+		// set holds item watches, is the refusal of a watch (the item was
+		// deleted, or can no longer be read), and the stream is reopened
+		// without them; anything else is a hard failure.
+		var apiErr *jsonapi.APIError
+		if errors.As(msg.Err, &apiErr) && apiErr.Header == "tenant" && m.scope.TeamID != "" {
+			return m, tea.Batch(m.activatePane(paneTeam), m.team.dropTenantCmd(m.scope.TeamID, apiErr), waitForPush(m.client))
+		}
+		if isWatchRefusal(msg.Err) && m.client != nil && slices.ContainsFunc(m.client.Subscription().Streams, isItemWatch) {
+			return m, tea.Batch(dropWatchesCmd(m.client, msg.Err), waitForPush(m.client))
+		}
+		m.state = connFailed
+		m.connErr = msg.Err
+		m.connection.setConnError(msg.Err, m.opts.EventsURL)
+		return m, tea.Batch(m.activatePane(paneConnection), waitForPush(m.client))
 
 	case pushMsg:
 		m.monitor.handlePush(msg)
-		m.newItem.handlePush(msg)
 		m.connection.recordPush(msg.Event)
-		return m, waitForPush(m.client)
+		return m, tea.Batch(m.newItem.handlePush(msg), waitForPush(m.client))
+
+	case subscribeReplyMsg:
+		// The Monitor's change of the stream set finished, on whichever
+		// pane the user is now. A change made without the item watches
+		// tells the New Item pane why its item no longer updates.
+		if msg.dropped != nil {
+			m.newItem.watchLost(msg.dropped)
+		}
+		var cmd tea.Cmd
+		m.monitor, cmd = m.monitor.Update(msg)
+		return m, cmd
 
 	case teamMembershipsMsg:
 		// Teams pane owns the membership list lifecycle.
@@ -529,19 +522,32 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case teamSwitchedMsg:
-		// Source of truth: m.scope. Cached welcome envelope follows
-		// (so the Connection pane's user_id / plan rows pick up the
-		// post-switch values). The Teams pane needs to refresh its
-		// membership list, so route the message through it too.
-		m.scope.applyTeamSwitched(msg.Reply)
-		if msg.Reply != nil {
-			m.welcome.Scope.UserID = msg.Reply.UserID
-			m.welcome.Scope.TeamID = msg.Reply.TeamID
-			m.welcome.Scope.Plan = msg.Reply.Plan
+		// The stream is open for another team. Its welcome is the source
+		// of truth for the scope and the catalog; the Teams pane shows
+		// the notice and refreshes its membership list, and the New Item
+		// pane says why its item no longer updates when the new team
+		// refused the item watches.
+		m.closeOutage()
+		m.welcome = msg.Welcome
+		m.monitor.applyWelcome(msg.Welcome)
+		m.connection.applyWelcome(msg.Welcome)
+		if msg.WatchesDropped != nil {
+			m.newItem.watchLost(msg.WatchesDropped)
 		}
+		scopeCmd := m.applyWelcomeToScope(msg.Welcome)
 		var teamCmd tea.Cmd
 		m.team, teamCmd = m.team.Update(msg)
-		return m, teamCmd
+		return m, tea.Batch(scopeCmd, teamCmd)
+
+	case watchesDroppedMsg:
+		// The stream is open again, without its item watches. The New
+		// Item pane says why its item no longer updates.
+		m.closeOutage()
+		m.welcome = msg.Welcome
+		m.monitor.applyWelcome(msg.Welcome)
+		m.connection.applyWelcome(msg.Welcome)
+		m.newItem.watchLost(msg.Why)
+		return m, m.applyWelcomeToScope(msg.Welcome)
 
 	case teamSwitchFailedMsg:
 		var cmd tea.Cmd
@@ -613,18 +619,11 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// applyWelcomeToScope reconciles the welcome envelope with the
-// shared activeScope. Two outcomes:
+// applyWelcomeToScope sets the shared activeScope from a stream's
+// welcome and fetches the team's name and role over REST.
 //
-//   - When the user's persisted PreferredID matches (or isn't set),
-//     fire fetchActiveDetailsCmd to populate name + role over REST.
-//
-//   - When PreferredID differs from the welcome's scope, fire
-//     scope.switch_team to align the server scope to the user's
-//     preference. The reply mutates m.scope via teamSwitchedMsg.
-//
-// AccessLost is reset on each welcome, a successful reconnect
-// re-establishes the scope and any prior access-loss banner is no
+// AccessLost is reset on each welcome: a stream open for the team
+// re-establishes the scope, and any prior access-loss banner is no
 // longer relevant until proven again.
 func (m *model) applyWelcomeToScope(w Welcome) tea.Cmd {
 	if m.scope.TeamID != w.Scope.TeamID {
@@ -638,16 +637,65 @@ func (m *model) applyWelcomeToScope(w Welcome) tea.Cmd {
 	m.scope.Plan = w.Scope.Plan
 	m.scope.TeamID = w.Scope.TeamID
 	m.scope.AccessLost = false
-	if m.scope.PreferredID != "" && m.scope.PreferredID != w.Scope.TeamID {
-		// Silent variant: this alignment is internal bookkeeping
-		// (the WS opens on Personal by server policy, we move it to
-		// the user's configured team). The user didn't ask for it
-		// and shouldn't see a flash-then-disappear "Switched to"
-		// notice that would later shift the layout when they press
-		// up/down.
-		return m.team.silentSwitchCmd(m.scope.PreferredID)
-	}
 	return m.team.fetchActiveDetailsCmd(w.Scope.TeamID)
+}
+
+// closeOutage ends a reconnect cycle when one is in progress: a closing
+// marker in the waterfall, the cycle tallied on the Connection pane, and
+// the header back to connected.
+func (m *model) closeOutage() {
+	if !m.disconnectedAt.IsZero() {
+		downtime := time.Since(m.disconnectedAt)
+		m.monitor.appendOutageMarker(m.disconnectedAt, time.Now(), true)
+		m.connection.recordReconnect(downtime)
+		m.log.Info("reconnect succeeded",
+			"downtime", downtime.String(),
+			"attempts", m.reconnectAttempt)
+	}
+	m.state = connConnected
+	m.connErr = nil
+	m.connection.setConnError(nil, "")
+	m.reconnectAttempt = 0
+	m.nextAttemptAt = time.Time{}
+	m.disconnectedAt = time.Time{}
+	m.lastOutageMark = time.Time{}
+}
+
+// dropWatchesCmd reopens the event stream without its item watches,
+// after the server refused to reopen it with them.
+func dropWatchesCmd(client streamUpdater, why error) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), streamChangeTimeout)
+		defer cancel()
+		raw, err := client.Update(ctx, func(s sse.Subscription) sse.Subscription {
+			s.Streams = slices.DeleteFunc(slices.Clone(s.Streams), isItemWatch)
+			return s
+		})
+		if err != nil {
+			return connectFailedMsg{Err: err}
+		}
+		w, err := decodeWelcome(raw)
+		if err != nil {
+			return connectFailedMsg{Err: fmt.Errorf("decode welcome: %w", err)}
+		}
+		return watchesDroppedMsg{Welcome: w, Why: why}
+	}
+}
+
+// errCredentialRefused classes the console's own credential failures as
+// authentication failures for the Connection pane's diagnostic.
+var errCredentialRefused = errors.New("credential refused")
+
+// authFailure is the error the Connection pane shows for an auth_failed
+// reason.
+func authFailure(reason string) error {
+	switch reason {
+	case "revoked":
+		return fmt.Errorf("the credential this console uses was revoked, run `truestamp auth login` (or set a new API key), then reopen the console: %w", errCredentialRefused)
+	case "unauthorized":
+		return fmt.Errorf("the server refused the credential, run `truestamp auth login` (or check the API key), then reopen the console: %w", errCredentialRefused)
+	}
+	return fmt.Errorf("OAuth session expired, run `truestamp auth login`, then reopen the console: %w", errCredentialRefused)
 }
 
 // activatePane switches the active pane and starts/stops side-effect
@@ -785,14 +833,19 @@ func (m *model) reconnectingText() string {
 	return fmt.Sprintf("reconnecting in %s (attempt %d)", remaining, m.reconnectAttempt)
 }
 
-// clockText renders the most recent server-time tick as an RFC 3339 /
-// ISO 8601 string with millisecond precision. Empty until the first
-// `tick` arrives so we never show a stale local guess.
+// clockText renders the server's time as RFC 3339 in UTC, to the second:
+// the local clock corrected by the offset of the server's Date header on
+// the last stream opened. Empty until a stream has opened, so the header
+// never shows an uncorrected local guess.
 func (m *model) clockText() string {
-	if m.serverTime.IsZero() {
+	if m.client == nil {
 		return ""
 	}
-	return m.serverTime.UTC().Format("2006-01-02T15:04:05Z")
+	offset, ok := m.client.ClockOffset()
+	if !ok {
+		return ""
+	}
+	return time.Now().Add(offset).UTC().Format("2006-01-02T15:04:05Z")
 }
 
 // statusText returns the header's status string and a StatusKind

@@ -1,0 +1,4 @@
+HTTP/1.1 400 Bad Request
+content-type: application/vnd.api+json
+
+{"errors":[{"code":"unknown_stream","detail":"The stream catalog holds no stream \"nope\" for this team.","id":"00000000-0000-7000-8000-000000000000","status":"400","title":"Bad Request"}],"jsonapi":{"version":"1.0"}}

@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,22 +17,34 @@ import (
 	lipgloss "charm.land/lipgloss/v2"
 	ltable "charm.land/lipgloss/v2/table"
 	"github.com/truestamp/truestamp-cli/internal/console/events"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 	"github.com/truestamp/truestamp-cli/internal/ui"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
 )
+
+// streamUpdater is the slice of *sse.Client the panes use to change what
+// the event stream is open for, an interface so tests can stub it. Update
+// opens a stream for fn applied to the current subscription and makes it
+// current once its welcome arrives, returning that welcome.
+type streamUpdater interface {
+	Update(ctx context.Context, fn func(sse.Subscription) sse.Subscription) ([]byte, error)
+}
+
+// streamChangeTimeout bounds one change of the stream set, up to the new
+// stream's welcome.
+const streamChangeTimeout = 15 * time.Second
 
 // monitorModel is the live event waterfall pane: a left column of
 // toggleable stream subscriptions and a right column of the most recent
-// stream events received over the channel.
+// stream events received over the event stream.
 type monitorModel struct {
-	client *wschannel.Client
+	client streamUpdater
 	log    *slog.Logger
 
 	streams []StreamMeta
-	active  map[string]bool // local mirror of server-side subscription set
+	active  map[string]bool // local mirror of the stream set the stream is open for
 	cursor  int             // index into streams (left list)
 	events  []events.Row    // bounded ring of recent events
-	pending map[string]bool // streams with an inflight subscribe/unsubscribe
+	pending map[string]bool // streams with a change of the stream set in flight
 
 	// Waterfall selection + viewport state.
 	//
@@ -72,17 +85,18 @@ const (
 	focusWaterfall
 )
 
-// subscribeReplyMsg is dispatched after a subscribe/unsubscribe round-trip.
+// subscribeReplyMsg is dispatched once a change of the stream set has
+// opened its stream, or failed: subscribe says whether ids were added or
+// removed. dropped is the server's refusal of the set's item watches when
+// the change went ahead without them.
 type subscribeReplyMsg struct {
-	subscribe    bool
-	streamID     string
-	subscribed   []string
-	unsubscribed []string
-	rejected     []string
-	err          error
+	subscribe bool
+	ids       []string
+	err       error
+	dropped   error
 }
 
-func newMonitorModel(client *wschannel.Client, log *slog.Logger) *monitorModel {
+func newMonitorModel(client streamUpdater, log *slog.Logger) *monitorModel {
 	return &monitorModel{
 		client:       client,
 		log:          log,
@@ -194,28 +208,21 @@ func (m *monitorModel) Update(msg tea.Msg) (*monitorModel, tea.Cmd) {
 		}
 
 	case subscribeReplyMsg:
-		delete(m.pending, msg.streamID)
-		if msg.err != nil {
-			// Roll back: server rejected the change.
-			if msg.subscribe {
-				delete(m.active, msg.streamID)
-			} else {
-				m.active[msg.streamID] = true
+		for _, id := range msg.ids {
+			delete(m.pending, id)
+			if msg.err == nil {
+				continue
 			}
-			return m, nil
-		}
-		// Server is the source of truth, mirror the canonical set.
-		if msg.subscribe {
-			for _, id := range msg.subscribed {
+			// Roll back: the stream for the new set did not open, so the
+			// old one, without this change, is still the current one.
+			if msg.subscribe {
+				delete(m.active, id)
+			} else {
 				m.active[id] = true
 			}
-			for _, id := range msg.rejected {
-				delete(m.active, id)
-			}
-		} else {
-			for _, id := range msg.unsubscribed {
-				delete(m.active, id)
-			}
+		}
+		if msg.err != nil {
+			m.log.Warn("changing the stream set failed", "err", msg.err.Error(), "streams", msg.ids)
 		}
 	}
 
@@ -262,8 +269,7 @@ func (m *monitorModel) toggleCursor() tea.Cmd {
 	if m.pending[id] {
 		return nil
 	}
-	wasActive := m.active[id]
-	subscribe := !wasActive
+	subscribe := !m.active[id]
 
 	// Optimistic local update.
 	if subscribe {
@@ -272,45 +278,46 @@ func (m *monitorModel) toggleCursor() tea.Cmd {
 		delete(m.active, id)
 	}
 	m.pending[id] = true
+	return m.changeStreams(subscribe, []string{id})
+}
 
+// changeStreams opens a stream with ids added to (subscribe) or removed
+// from the current set, the new stream replacing the old once it is open.
+// The server reads every item watch of the set again on each open, so when
+// it refuses one (the watched item was deleted, or can no longer be read)
+// the change is made once more without the watches, rather than leaving
+// every later change refused until the watch goes.
+func (m *monitorModel) changeStreams(subscribe bool, ids []string) tea.Cmd {
 	client := m.client
-
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), streamChangeTimeout)
 		defer cancel()
-		var event string
-		if subscribe {
-			event = "subscribe"
-		} else {
-			event = "unsubscribe"
-		}
-		reply, err := client.Push(ctx, lobbyTopic, event, map[string]any{
-			"streams": []string{id},
-		})
-		if err != nil {
-			return subscribeReplyMsg{subscribe: subscribe, streamID: id, err: err}
-		}
-		var resp struct {
-			Subscribed   []string `json:"subscribed"`
-			Unsubscribed []string `json:"unsubscribed"`
-			Rejected     []string `json:"rejected"`
-		}
-		if jerr := json.Unmarshal(reply.Response, &resp); jerr != nil {
-			return subscribeReplyMsg{subscribe: subscribe, streamID: id, err: jerr}
-		}
-		if reply.Status != "ok" {
-			return subscribeReplyMsg{
-				subscribe: subscribe, streamID: id,
-				err: fmt.Errorf("server rejected: %s", reply.Response),
+		watching := false
+		change := func(s sse.Subscription) sse.Subscription {
+			for _, id := range ids {
+				if subscribe {
+					s = s.With(id)
+				} else {
+					s = s.Without(id)
+				}
 			}
+			watching = slices.ContainsFunc(s.Streams, isItemWatch)
+			return s
 		}
-		return subscribeReplyMsg{
-			subscribe:    subscribe,
-			streamID:     id,
-			subscribed:   resp.Subscribed,
-			unsubscribed: resp.Unsubscribed,
-			rejected:     resp.Rejected,
+		_, err := client.Update(ctx, change)
+		var dropped error
+		if watching && isWatchRefusal(err) {
+			dropped = err
+			_, err = client.Update(ctx, func(s sse.Subscription) sse.Subscription {
+				s = change(s)
+				s.Streams = slices.DeleteFunc(slices.Clone(s.Streams), isItemWatch)
+				return s
+			})
 		}
+		if err != nil {
+			dropped = nil
+		}
+		return subscribeReplyMsg{subscribe: subscribe, ids: ids, err: err, dropped: dropped}
 	}
 }
 
@@ -318,45 +325,21 @@ func (m *monitorModel) applyWelcome(w Welcome) {
 	m.streams = w.Streams
 }
 
-// subscribeAllStreams batch-subscribes to every stream in the catalog.
-// Called once after the welcome envelope arrives so the user sees
-// live data without first having to toggle each stream on. Active set
-// is populated optimistically; the server's reply reconciles any
-// rejections (currently none, but the path is generic).
+// subscribeAllStreams opens the stream for every stream in the catalog.
+// Called once after the first welcome so the user sees live data without
+// first having to toggle each stream on. The active set is populated
+// optimistically and rolled back if the stream does not open.
 func (m *monitorModel) subscribeAllStreams() tea.Cmd {
 	if len(m.streams) == 0 {
 		return nil
 	}
-
-	streams := make([]string, 0, len(m.streams))
+	ids := make([]string, 0, len(m.streams))
 	for _, s := range m.streams {
-		streams = append(streams, s.ID)
+		ids = append(ids, s.ID)
 		m.active[s.ID] = true
+		m.pending[s.ID] = true
 	}
-
-	client := m.client
-	log := m.log
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		reply, err := client.Push(ctx, lobbyTopic, "subscribe", map[string]any{
-			"streams": streams,
-		})
-		if err != nil {
-			log.Warn("auto-subscribe-all failed", "err", err.Error())
-			return nil
-		}
-		var resp struct {
-			Subscribed []string `json:"subscribed"`
-			Rejected   []string `json:"rejected"`
-		}
-		_ = json.Unmarshal(reply.Response, &resp)
-		return subscribeReplyMsg{
-			subscribe:  true,
-			subscribed: resp.Subscribed,
-			rejected:   resp.Rejected,
-		}
-	}
+	return m.changeStreams(true, ids)
 }
 
 // appendOutageMarker injects a synthetic event into the waterfall
@@ -397,34 +380,6 @@ func (m *monitorModel) evictAged() {
 	}
 	if m.viewStart < 0 {
 		m.viewStart = 0
-	}
-}
-
-// replayAfterReconnect re-issues a `subscribe` for every stream the
-// user had toggled on before the disconnect. Phoenix Channels do not
-// remember subscriptions across a process restart, so the server's view
-// is empty after a rejoin. Returns nil when the active set is empty.
-func (m *monitorModel) replayAfterReconnect() tea.Cmd {
-	if len(m.active) == 0 {
-		return nil
-	}
-	streams := make([]string, 0, len(m.active))
-	for id := range m.active {
-		streams = append(streams, id)
-	}
-	client := m.client
-	log := m.log
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, err := client.Push(ctx, lobbyTopic, "subscribe", map[string]any{
-			"streams": streams,
-		})
-		if err != nil {
-			log.Warn("subscribe replay after reconnect failed",
-				"err", err.Error(), "streams", streams)
-		}
-		return nil
 	}
 }
 

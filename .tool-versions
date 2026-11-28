@@ -36,8 +36,3 @@ aqua:go-task/task 3.54.0
 staticcheck 2026.2.2
 aqua:securego/gosec 2.30.0
 go:golang.org/x/vuln/cmd/govulncheck 1.10.0
-# websocat: hand-rolled WebSocket testing for the `truestamp console`
-# wire protocol. See kb/console/testing.md ("Hand-rolled testing with
-# websocat") and the upstream truestamp-v2 kb/internal/console-wiring.md
-# recipe.
-websocat 1.14.2

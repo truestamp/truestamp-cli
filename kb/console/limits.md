@@ -10,28 +10,29 @@ interactive use.
 
 ## Server-side
 
-| Limit                                  | Default              | Where                              |
-| -------------------------------------- | -------------------- | ---------------------------------- |
-| Max active streams per connection      | 32                   | `console_channel.ex` `@max_streams` |
-| Max streams per subscribe/unsubscribe call | 64               | `console_channel.ex` `@max_streams_per_call` |
-| Inbound command rate limit             | 60 / 10s             | `console_channel.ex` `@cmd_window_ms` + `:console_cmd_limit` |
-| Outbound stream-push rate limit        | 200 / s              | `console_channel.ex` `@out_rate_window_ms` + `:console_out_rate_limit` |
-| Per-payload encoded size cap           | 16 384 bytes         | `console_channel.ex` `@payload_max_bytes` |
-| Coalesce window                        | 500 ms               | `console_channel.ex` `@coalesce_window_ms` |
-| Phoenix `max_frame_size` (inbound)     | 65 536 bytes         | `truestamp_web/endpoint.ex`        |
-| `hibernate_after`                      | 15 000 ms            | `console_socket.ex`                |
+The server's own bounds are in the truestamp-v2 knowledge base
+(`kb/internal/console-wiring.md`). The ones the client meets:
+
+| Limit                                   | Value                 | Client behavior                                   |
+| --------------------------------------- | --------------------- | ------------------------------------------------- |
+| Streams per stream request              | 32 (64 names)         | A larger set is refused with `400`                |
+| Concurrent streams per user (fleet-wide) | 5                    | A sixth is refused with `429`; a swap briefly holds two |
+| Opening a stream                        | one `:api_json_api` token | Each toggle, watch, team switch, token swap and reopen spends one |
+| Ping interval                           | 15 s                  | Keeps the idle timeout from firing                |
+| Coalesce window                         | 500 ms                | Bursts render as one row                          |
 
 ## Client-side
 
 | Limit                                  | Default              | Where                                           |
 | -------------------------------------- | -------------------- | ----------------------------------------------- |
-| Per-frame inbound read limit           | 1 MB                 | `wschannel.Client.dial` (`SetReadLimit`)        |
-| `Pushes()` buffer (drop-on-full)       | 256 frames           | `wschannel.Options.PushBufferSize`              |
-| Outbound queue                         | 64 frames            | `wschannel.Client.out`                          |
-| Reconnect backoff                      | 1, 2, 5, 10, 30s     | `wschannel.reconnectBackoff`                    |
-| Heartbeat interval                     | 30 s                 | `wschannel.Options.HeartbeatInterval`           |
-| Keep-alive poll / refresh lead         | 15 s / 60 s          | `wschannel.Client.keepAliveLoop`                |
-| Connect timeout                        | 15 s                 | `console.Run`                                   |
+| Line / event data bound                | 1 MiB / 1 MiB        | `internal/sse/parse.go` (`maxLine`, `maxData`)  |
+| `Events()` buffer (drop-on-full)       | 256 events           | `sse.Options.BufferSize`                        |
+| Remembered event ids (dedupe)          | 1 024                | `sse.Options.SeenIDs`                           |
+| Idle timeout (no byte)                 | 45 s                 | `sse.Options.IdleTimeout`                       |
+| Reopen attempt bound                   | 15 s                 | `sse.Options.OpenTimeout`                       |
+| Reconnect backoff                      | 1, 2, 5, 10, 30s     | `sse.defaultBackoff`                            |
+| OAuth refresh poll / lead              | 15 s / 60 s          | `sse.Options.RefreshPoll` / `RefreshLead`       |
+| First connect / stream change timeout  | 15 s / 15 s          | `console.connectTimeout` / `streamChangeTimeout` |
 | Event waterfall retention              | 24 hours             | `internal/console/monitor.go::eventRetention`   |
 | Event waterfall hard cap               | 100 000 events       | `internal/console/monitor.go::eventHardCap`     |
 | New Item lifecycle log cap             | 100 transitions      | `internal/console/newitem.go::maxTransitions`   |
@@ -45,7 +46,8 @@ render as a single classified diagnostic section.
 
 ## Memory profile (steady state)
 
-- WebSocket connection: about 30 KB after `hibernate_after` kicks in.
+- Event stream: one open HTTP response, its 4 KB read buffer and the
+  1 024 remembered ids, a few hundred KB at most.
 - Event waterfall at 10 events/min over 24 h: roughly 14 400 events at
   about 200 B each, so **about 3 MB resident**.
 - Worst case at sustained burst rates (very rare): up to the 100 000

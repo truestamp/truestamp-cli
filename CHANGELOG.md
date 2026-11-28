@@ -14,11 +14,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: `truestamp console` follows the event stream.** The console
+  no longer opens a WebSocket. Live events arrive on one push-only HTTP
+  response, `GET /api/events` (`text/event-stream`), with the credential
+  in the `Authorization` header as on every other request, never in a URL;
+  every write goes over the JSON:API. New Item creates its item with the
+  code `truestamp items create` uses (`POST /api/json/items`, after the
+  same strict-reader and number-length checks), then follows it on its
+  own stream. A stream toggle, an item watch and a team switch each open a
+  new stream for the new set, which replaces the old one only once it is
+  open, so the change loses no event and repeats none. An OAuth token is
+  refreshed and the stream reopened with it shortly before the token
+  expires, and the server ends the stream of a revoked credential. The
+  header clock is the local clock corrected by the server's `Date` header.
+  This needs a Truestamp server that serves `/api/events`: an older
+  console cannot connect to it, and this console cannot connect to an
+  older server. Every other command is unaffected.
+
 - **Dependencies and tools bumped.** bubbletea 2.2.0, with
   `charmbracelet/x/ansi` 0.12.0. Tools: cosign 3.1.6, which signs the
   release. Workflows: `jdx/mise-action` v5.3.0. pflag stays at 1.0.10:
   1.1.0 is still its latest release, and both issues that keep it out,
   spf13/pflag#544 and #454, are open.
+
+### Removed
+
+- **`truestamp console --ws-url`.** The event stream's URL is
+  `<base_url>/api/events`, derived from `--base-url` like every other
+  service URL; there is no flag that points it elsewhere. `config show
+  --json` reports `events_url` in place of `websocket_url`.
+- **The `console:write` OAuth scope.** `truestamp auth login` asks for
+  `api:read api:write console:read`: the console writes over the JSON:API,
+  under `api:write`, and the server no longer has the scope. A session
+  signed in before this change may need `truestamp auth login` again.
+- **The WebSocket client** (`internal/wschannel`) and its dependency,
+  `github.com/coder/websocket`, with the `task test-chaos` and `task
+  fuzz-codec` tasks; `task fuzz-sse` fuzzes the event stream parser.
 
 ### Fixed
 

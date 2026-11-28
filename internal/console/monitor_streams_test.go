@@ -6,19 +6,30 @@ package console
 import (
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
+	"github.com/truestamp/truestamp-cli/internal/auth"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 )
+
+// TestMain installs an API key as the process credential, which the
+// JSON:API client (the New Item pane's create) requires, and which every
+// request of these tests sends to a loopback server only.
+func TestMain(m *testing.M) {
+	auth.SetDefault(auth.APIKeyAuthorizer("test-key"))
+	os.Exit(m.Run())
+}
 
 // lobbyCatalog is the stream catalog the server's welcome envelope
 // carries for a signed-in scope with a team, in the server's order: the
@@ -38,108 +49,181 @@ var lobbyCatalog = []StreamMeta{
 	{ID: "items.team", Scope: "team", Title: "Items in current team"},
 }
 
-// lobbyServer is a loopback stand-in for the server's console:lobby
-// channel (TruestampWeb.ConsoleChannel, in
-// lib/truestamp_web/channels/console_channel.ex of truestamp-v2) over
-// Phoenix Channels V2 frames. It answers phx_join with the welcome
-// envelope (welcome_envelope/1), a subscribe with the reply of
-// dispatch("subscribe", ...) for every stream asked for, and a
-// heartbeat, and records the streams each subscribe named.
-type lobbyServer struct {
+// streamServer is a loopback stand-in for the server's event stream,
+// GET /api/events, and the JSON:API item create, POST /api/json/items. A
+// stream is answered with the welcome (scope, the catalog, the server's
+// version) and then held open, events written to the newest stream by
+// push; refuse, when set, answers a stream request with a JSON:API error
+// instead. Every stream request's streams and tenant are recorded.
+type streamServer struct {
 	srv *httptest.Server
 
-	mu         sync.Mutex
-	conn       *websocket.Conn
-	subscribes [][]string
+	mu      sync.Mutex
+	opened  []streamRequest
+	frames  []chan string
+	refuse  func(streams []string, tenant string) (status int, body string)
+	create  func(w http.ResponseWriter, r *http.Request)
+	creates int
 }
 
-func startLobbyServer(t *testing.T) *lobbyServer {
+type streamRequest struct {
+	streams []string
+	tenant  string
+	done    <-chan struct{}
+}
+
+func startStreamServer(t *testing.T) *streamServer {
 	t.Helper()
-	s := &lobbyServer{}
+	s := &streamServer{}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.handle))
 	t.Cleanup(s.srv.Close)
 	return s
 }
 
-func (s *lobbyServer) url() string {
-	return "ws" + strings.TrimPrefix(s.srv.URL, "http") + "/console/websocket"
-}
+func (s *streamServer) eventsURL() string { return s.srv.URL + "/api/events" }
+func (s *streamServer) apiURL() string    { return s.srv.URL + "/api/json" }
 
-func (s *lobbyServer) handle(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
-	if err != nil {
+func (s *streamServer) handle(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/json/items" {
+		s.mu.Lock()
+		s.creates++
+		create := s.create
+		s.mu.Unlock()
+		create(w, r)
 		return
 	}
+	var streams []string
+	if q := r.URL.Query().Get("streams"); q != "" {
+		streams = strings.Split(q, ",")
+	}
+	tenant := r.Header.Get("tenant")
 	s.mu.Lock()
-	s.conn = conn
+	refuse := s.refuse
+	s.opened = append(s.opened, streamRequest{streams: streams, tenant: tenant, done: r.Context().Done()})
 	s.mu.Unlock()
-	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
-	for {
-		_, data, err := conn.Read(r.Context())
-		if err != nil {
+	if refuse != nil {
+		if status, body := refuse(streams, tenant); status != 0 {
+			w.Header().Set("Content-Type", "application/vnd.api+json")
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
 			return
 		}
-		var f wschannel.Frame
-		if json.Unmarshal(data, &f) != nil {
-			continue
-		}
-		switch f.Event {
-		case "phx_join":
-			s.reply(f, map[string]any{
-				"scope":   map[string]any{"user_id": "019a3f2c-4e00-7a00-8b00-0000000000a1", "team_id": "019a3f2c-4e00-7a00-8b00-0000000000b2", "plan": "free"},
-				"streams": lobbyCatalog,
-				"server":  map[string]any{"version": "0.1.0"},
-			})
-		case "subscribe":
-			var p struct {
-				Streams []string `json:"streams"`
-			}
-			_ = json.Unmarshal(f.Payload, &p)
-			s.mu.Lock()
-			s.subscribes = append(s.subscribes, p.Streams)
-			s.mu.Unlock()
-			s.reply(f, map[string]any{"subscribed": p.Streams, "rejected": []string{}, "active": p.Streams})
-		case "heartbeat":
-			s.reply(f, map[string]any{})
+	}
+	team := tenant
+	if team == "" {
+		team = "019a3f2c-4e00-7a00-8b00-0000000000c3"
+	}
+	welcome, _ := json.Marshal(map[string]any{
+		"scope":          map[string]any{"user_id": "019a3f2c-4e00-7a00-8b00-0000000000a1", "team_id": team, "plan": "free"},
+		"streams":        lobbyCatalog,
+		"active":         streams,
+		"server_version": "0.1.0",
+	}, json.Deterministic(true))
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprintf(w, "event: welcome\ndata: %s\n\n", welcome)
+	w.(http.Flusher).Flush()
+	frames := make(chan string)
+	s.mu.Lock()
+	s.frames = append(s.frames, frames)
+	s.mu.Unlock()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case f := <-frames:
+			_, _ = io.WriteString(w, f)
+			w.(http.Flusher).Flush()
 		}
 	}
-}
-
-// reply answers frame f with status ok and response.
-func (s *lobbyServer) reply(f wschannel.Frame, response any) {
-	payload, _ := json.Marshal(map[string]any{"status": "ok", "response": response}, json.Deterministic(true))
-	s.write(wschannel.Frame{JoinRef: f.JoinRef, Ref: f.Ref, Topic: f.Topic, Event: "phx_reply", Payload: payload})
 }
 
 // pushAtLayout is the server's "at" format: RFC 3339 in UTC with
 // microseconds.
 const pushAtLayout = "2006-01-02T15:04:05.000000Z"
 
-// push sends a stream push as the channel's push_event/4 does: on the
-// lobby topic, event "stream", {stream, kind, at, data}, with at the
-// given time in the server's format.
-func (s *lobbyServer) push(t *testing.T, stream, kind string, at time.Time, data map[string]any) {
+// push writes a stream event to the newest stream as the server sends
+// one: event "stream", an id derived from the record, and data {stream,
+// kind, at, data}, with at the given time in the server's format.
+func (s *streamServer) push(t *testing.T, stream, kind string, at time.Time, data map[string]any) {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{"stream": stream, "kind": kind, "at": at.UTC().Format(pushAtLayout), "data": data}, json.Deterministic(true))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.write(wschannel.Frame{Topic: lobbyTopic, Event: "stream", Payload: payload})
+	s.mu.Lock()
+	frames := s.frames[len(s.frames)-1]
+	s.mu.Unlock()
+	select {
+	case frames <- fmt.Sprintf("event: stream\nid: %s:%v:%s\ndata: %s\n\n", kind, data["id"], at.UTC().Format(pushAtLayout), payload):
+	case <-time.After(5 * time.Second):
+		t.Fatal("the newest stream is not open")
+	}
 }
 
-func (s *lobbyServer) write(f wschannel.Frame) {
-	data, _ := json.Marshal(f, json.Deterministic(true))
+func (s *streamServer) setRefuse(fn func(streams []string, tenant string) (int, string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	s.refuse = fn
+}
+
+func (s *streamServer) setCreate(fn func(w http.ResponseWriter, r *http.Request)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.create = fn
+}
+
+// authForTests is the credential these tests' stream clients send.
+func authForTests() auth.Authorizer { return auth.APIKeyAuthorizer("test-key") }
+
+func (s *streamServer) requests() []streamRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.opened)
+}
+
+func (s *streamServer) createCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.creates
+}
+
+// connectClient opens a stream client on srv for team, as the console's
+// first connect does (no streams), and returns it with the welcome.
+func connectClient(t *testing.T, srv *streamServer, team string) (*sse.Client, Welcome) {
+	t.Helper()
+	client, err := sse.New(sse.Options{URL: srv.eventsURL(), Authorizer: authForTests()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = s.conn.Write(ctx, websocket.MessageText, data)
+	raw, err := client.Connect(ctx, sse.Subscription{Tenant: team})
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	w, err := decodeWelcome(raw)
+	if err != nil {
+		t.Fatalf("welcome: %v", err)
+	}
+	return client, w
 }
 
-func (s *lobbyServer) subscribed() [][]string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.subscribes)
+// nextPush returns the client's next server event as the model gets it.
+func nextPush(t *testing.T, client *sse.Client) pushMsg {
+	t.Helper()
+	select {
+	case ev := <-client.Events():
+		msg, ok := eventMsg(ev).(pushMsg)
+		if !ok {
+			t.Fatalf("event %+v is not a push", ev)
+		}
+		return msg
+	case <-time.After(5 * time.Second):
+		t.Fatal("no push within 5s")
+	}
+	return pushMsg{}
 }
 
 // commitmentRow is a commitment row as the server's console projection
@@ -164,43 +248,28 @@ func commitmentRow(id, subjectKind string) map[string]any {
 	return row
 }
 
-// The Monitor subscribes to every stream of the server's catalog, the two
-// commitment streams among them, and renders the one commitment event
-// both emit, commitment.created, as a row naming its subject_kind: an
-// item and an observation on commitments.subjects, a block on
-// commitments.blocks (TruestampWeb.ConsoleStreams.classify/3). Each
-// row is stamped one minute before the current time, inside the
-// Monitor's retention, and a first event stamped an hour beyond the
-// retention ages out. The server is a loopback stand-in speaking
-// Phoenix V2 frames. Mutants killed: subscribeAllStreams leaving any
-// one catalog stream out (here commitments.subjects or
-// commitments.blocks); compactKind without its commitment branch (all
-// three rows "commitment"); evictAged with a cutoff that drops every
-// event (no rows) or keeps every event (the aged event rendered as a
-// fourth row).
+// The Monitor asks for every stream of the server's catalog, the two
+// commitment streams among them, by opening a stream for the whole
+// catalog, and renders the one commitment event both emit,
+// commitment.created, as a row naming its subject_kind: an item and an
+// observation on commitments.subjects, a block on commitments.blocks
+// (TruestampWeb.ConsoleStreams.classify/3). Each row is stamped one
+// minute before the current time, inside the Monitor's retention, and a
+// first event stamped an hour beyond the retention ages out. Mutants
+// killed: subscribeAllStreams leaving any one catalog stream out (here
+// commitments.subjects or commitments.blocks); compactKind without its
+// commitment branch (all three rows "commitment"); evictAged with a
+// cutoff that drops every event (no rows) or keeps every event (the aged
+// event rendered as a fourth row).
 func TestMonitor_FollowsTheServersCommitmentStreams(t *testing.T) {
-	srv := startLobbyServer(t)
-	client, err := wschannel.New(wschannel.Options{URL: srv.url(), APIKey: "test-key", HeartbeatInterval: time.Hour})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = client.Close() })
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	raw, err := client.Connect(ctx)
-	if err != nil {
-		t.Fatalf("Connect: %v", err)
-	}
-	var w Welcome
-	if err := json.Unmarshal(raw, &w); err != nil {
-		t.Fatalf("welcome: %v", err)
-	}
+	srv := startStreamServer(t)
+	client, w := connectClient(t, srv, "")
 
 	m := newMonitorModel(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	m.applyWelcome(w)
 	cmd := m.subscribeAllStreams()
 	if cmd == nil {
-		t.Fatal("no subscribe was sent for the catalog")
+		t.Fatal("no stream was opened for the catalog")
 	}
 	m.Update(cmd())
 
@@ -208,12 +277,13 @@ func TestMonitor_FollowsTheServersCommitmentStreams(t *testing.T) {
 	for _, s := range lobbyCatalog {
 		want = append(want, s.ID)
 	}
-	if got := srv.subscribed(); len(got) != 1 || !slices.Equal(got[0], want) {
-		t.Fatalf("subscribes sent %q; want one naming %q", got, want)
+	got := srv.requests()
+	if len(got) != 2 || len(got[0].streams) != 0 || !slices.Equal(got[1].streams, want) {
+		t.Fatalf("streams opened %+v; want an empty one, then one naming %q", got, want)
 	}
 	for _, id := range want {
-		if !m.active[id] {
-			t.Errorf("stream %s is not active after the server's reply", id)
+		if !m.active[id] || m.pending[id] {
+			t.Errorf("stream %s is not active, or still pending, once its stream opened", id)
 		}
 	}
 
@@ -225,12 +295,7 @@ func TestMonitor_FollowsTheServersCommitmentStreams(t *testing.T) {
 	deliver := func(stream, subjectKind, id string, at time.Time) {
 		t.Helper()
 		srv.push(t, stream, "commitment.created", at, commitmentRow(id, subjectKind))
-		select {
-		case p := <-client.Pushes():
-			m.handlePush(pushMsg{Topic: p.Topic, Event: p.Event, Payload: p.Payload})
-		case <-ctx.Done():
-			t.Fatalf("the %s push never arrived", subjectKind)
-		}
+		m.handlePush(nextPush(t, client))
 	}
 	deliver("commitments.subjects", "item", "019a3f2c-6b1e-7d40-9a51-3c2b1d0e4f60", time.Now().Add(-eventRetention-time.Hour))
 	for _, r := range rows {
@@ -245,6 +310,43 @@ func TestMonitor_FollowsTheServersCommitmentStreams(t *testing.T) {
 			t.Errorf("row %d: kind %q, raw kind %q, stream %q, id %q; want %q, commitment.created, %q, %q",
 				i, e.Kind, e.RawKind, e.Stream, e.ID, r.wantKind, r.stream, r.id)
 		}
+	}
+}
+
+// Toggling a stream off opens a stream for the set without it, the new
+// one replacing the old once open; a toggle the server refuses rolls the
+// checkbox back and keeps the stream that was open. Mutants killed: the
+// toggle sending the stream it should remove; the rollback missing (the
+// box shows a set the stream is not open for).
+func TestMonitor_ToggleOpensTheNewStreamSet(t *testing.T) {
+	srv := startStreamServer(t)
+	client, w := connectClient(t, srv, "")
+	m := newMonitorModel(client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m.applyWelcome(w)
+	m.Update(m.subscribeAllStreams()())
+
+	m.cursor = 0 // blocks
+	m.Update(m.toggleCursor()())
+	got := srv.requests()
+	last := got[len(got)-1]
+	if slices.Contains(last.streams, "blocks") || len(last.streams) != len(lobbyCatalog)-1 || m.active["blocks"] {
+		t.Fatalf("toggle off opened %q, active %v", last.streams, m.active["blocks"])
+	}
+	select {
+	case <-got[1].done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the replaced stream was not closed")
+	}
+
+	srv.setRefuse(func([]string, string) (int, string) {
+		return http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"rate_limited","detail":"too many streams"}]}`
+	})
+	m.Update(m.toggleCursor()())
+	if m.active["blocks"] || m.pending["blocks"] {
+		t.Errorf("a refused toggle left blocks active %v, pending %v", m.active["blocks"], m.pending["blocks"])
+	}
+	if s := client.Subscription().Streams; slices.Contains(s, "blocks") {
+		t.Errorf("the client's subscription %q holds the refused stream", s)
 	}
 }
 
@@ -265,4 +367,73 @@ func TestOrderedPayloadKeys_CommitmentRow(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("keys %q; want %q", got, want)
 	}
+}
+
+// A Monitor toggle made while the New Item card watches an item the
+// server now refuses (deleted, or no longer readable: a 403 that names no
+// header) goes ahead without the watch, and the card says why its item
+// stopped updating, whichever pane is active. A 403 naming the tenant is
+// not taken for a watch refusal. Mutants killed: the refused toggle
+// rolled back with the watch kept (every later toggle refused too); the
+// retry keeping the watch; the reply reaching the Monitor only while it
+// is the active pane.
+func TestMonitor_AToggleDropsAWatchTheServerRefuses(t *testing.T) {
+	const watched = "019a0000-0000-7000-8000-000000000001"
+	refusal := readServerRefusal(t, "403_forbidden_watch.http")
+	srv := startStreamServer(t)
+	client, w := connectClient(t, srv, teamA)
+	m := newModel(client, Options{EventsURL: srv.eventsURL(), APIURL: srv.apiURL()}, slog.New(slog.DiscardHandler))
+	m.Update(welcomeMsg{Welcome: w})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := client.Update(ctx, func(s sse.Subscription) sse.Subscription {
+		return s.With("blocks").With("items." + watched)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.newItem.state = formWatching
+	m.newItem.created = &createdItem{ID: watched}
+	m.active = paneNewItem
+
+	srv.setRefuse(func(streams []string, _ string) (int, string) {
+		if slices.ContainsFunc(streams, isItemWatch) {
+			return http.StatusForbidden, refusalBody(t, refusal)
+		}
+		return 0, ""
+	})
+	m.monitor.active["beacons"] = true
+	m.monitor.pending["beacons"] = true
+	m.Update(m.monitor.changeStreams(true, []string{"beacons"})())
+
+	if s := client.Subscription().Streams; !slices.Equal(s, []string{"blocks", "beacons"}) {
+		t.Errorf("subscription %q, want the toggle made without the watch", s)
+	}
+	if !m.monitor.active["beacons"] || m.monitor.pending["beacons"] {
+		t.Errorf("toggle active %v, pending %v", m.monitor.active["beacons"], m.monitor.pending["beacons"])
+	}
+	if !strings.Contains(m.newItem.watchErr, refusal.Detail) {
+		t.Errorf("watchErr %q", m.newItem.watchErr)
+	}
+
+	// A refused team is no watch refusal: the toggle is rolled back.
+	srv.setRefuse(func([]string, string) (int, string) {
+		return http.StatusForbidden, `{"errors":[{"status":"403","code":"forbidden","detail":"Invalid or unauthorized tenant specified","source":{"header":"tenant"}}]}`
+	})
+	m.monitor.active["entropy.nist"] = true
+	m.monitor.pending["entropy.nist"] = true
+	reply := m.monitor.changeStreams(true, []string{"entropy.nist"})().(subscribeReplyMsg)
+	if reply.err == nil || reply.dropped != nil {
+		t.Errorf("reply %+v", reply)
+	}
+}
+
+// refusalBody is a refusal's JSON:API error document, as the server sends
+// it.
+func refusalBody(t *testing.T, e *jsonapi.APIError) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"errors": []map[string]any{{"status": "403", "code": e.Code, "detail": e.Detail}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

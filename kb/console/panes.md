@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Console command surface and panes
 
-The `truestamp console` TUI: how it is launched, the four panes, key bindings, client-side event coalescing, and reconnection behaviour. The socket underneath is documented in [websocket.md](websocket.md).
+The `truestamp console` TUI: how it is launched, the four panes, key bindings, client-side event coalescing, and reconnection behaviour. The event stream underneath is documented in [sse.md](sse.md).
 
 ## Command surface
 
@@ -16,13 +16,12 @@ when no credential is configured, pointing the user at
 
 | Flag | Scope | Default | Notes |
 | ---- | ----- | ------- | ----- |
-| `--ws-url` | console only | derived from `--base-url` | Escape hatch for debugging or a non-standard WS path, held to `base_url`'s rule (`config.ValidateWebSocketURL`): `wss://`, or `ws://` to a loopback host only, since the credential rides on it. The default is `<scheme>://<host>/console/websocket` computed in `internal/config` (`http` maps to `ws`, `https` to `wss`). |
-| `--base-url` | global | `https://www.truestamp.com` | Origin the WebSocket URL and the Teams pane's JSON:API calls are derived from. |
+| `--base-url` | global | `https://www.truestamp.com` | Origin the event stream's URL (`<base_url>/api/events`, `config.EventsURL`) and every JSON:API call are derived from. The console has no flag of its own. |
 | `--api-key` | global | `""` | Headless/CI credential. An explicit key outranks a stored OAuth session. |
 | `--team` | global | `""` | Active team id. Also read from `config.toml`. |
 | `--log-file` | global | `<user cache dir>/truestamp/truestamp.log` | Shared by every subcommand, not console-specific. |
 | `--log-level` | global | `info` | `debug` \| `info` \| `warn` \| `error`. |
-| `--http-timeout` | global | `10s` | Applies to the Teams pane's REST calls and the Connection pane's health probes. |
+| `--http-timeout` | global | `10s` | Applies to the Teams and New Item panes' JSON:API calls and the Connection pane's health probes, never to the event stream. |
 | `--no-color` | global | `false` | |
 
 `--log-file` and `--log-level` are persistent root flags, not console
@@ -37,15 +36,17 @@ Cancelling (Esc) leaves the server's personal-team fallback in place.
 ## Four panes
 
 The TUI is a single Bubble Tea program with four switchable panes
-sharing one WebSocket (`internal/console/app.go`, `pane` enum +
+sharing one event stream (`internal/console/app.go`, `pane` enum +
 `numPanes = 4`):
 
 1. **Monitor** (key `1`): left column lists the stream catalog with
    checkboxes; right column shows a scrollable waterfall of
    server-pushed events plus a Detail Panel underneath rendering the
-   full untruncated payload of the selected row. All catalog streams
-   are subscribed automatically once the welcome envelope arrives
-   (`subscribeAllStreams`). The catalog is the server's
+   full untruncated payload of the selected row. Once the first
+   stream's welcome names the catalog, the stream is reopened for every
+   catalog stream (`subscribeAllStreams`); `space` reopens it for the set
+   with the cursor's stream toggled, the new stream replacing the old once
+   open, and a refusal rolls the checkbox back. The catalog is the server's
    (`ConsoleStreams.catalog_for/1`): `blocks`, `blocks.healing`,
    `beacons`, `commitments.subjects` (every entropy observation's
    commitment into its block and the current team's items'),
@@ -66,40 +67,48 @@ sharing one WebSocket (`internal/console/app.go`, `pane` enum +
      of the text as typed. The `Hash type` picker starts on "Choose a
      hash type", with no type chosen, and one must be picked.
 
-   Submit pushes `items.create` over the lobby with `{claims_json,
-   watch: true}`: `claims_json` is the claims the form states as one
-   JSON text, each value exactly as typed, nothing trimmed, case-folded
-   or filled in, and an empty optional field left out
-   (`buildCreateItemPayload`). `watch` makes the server auto-watch the
-   new item. A refusal shows the reply's code and message, and each of
-   its `claims_reasons` with its JSON pointer into the claims. On
-   success the pane swaps into a watching state: a summary card (the
-   id, the name and description, the state, the hash and its type in
-   external-hash mode, the item hash, the item code, and the reply's
-   `claims_jcs` and `claims_hash`, the claims in canonical form exactly
-   as the server keeps them and the hash computed over them) with live
-   `item.*` state transitions flowing in below.
+   Submit builds the claims the form states as one JSON text, each value
+   exactly as typed, nothing trimmed, case-folded or filled in, and an
+   empty optional field left out (`buildClaimsText`, with the writer
+   `items create` uses), checks it as `items create` does (the strict
+   reader, J5 among its rules, and `items.CheckNumberLengths`), and
+   creates the item with `items.CreateItemCtx`, `POST /api/json/items` in
+   the stream's team, the same code path as `truestamp items create`. It
+   then adds `items.<id>` to the event stream. A refusal shows the
+   server's answer, and each claims reason with its JSON pointer into the
+   claims. On success the pane swaps into a watching state: a summary card
+   (the id, the name and description, the state, the hash and its type in
+   external-hash mode, the item hash, the item code, and the server's
+   `claims_jcs` and `claims_hash`, the claims in canonical form exactly as
+   the server keeps them and the hash computed over them) with live
+   `item.*` state transitions flowing in below. Starting a fresh form
+   removes the item's stream again.
 
 3. **Teams** (key `3`): the membership table (`GET /memberships`),
    with the active team marked from the shared `activeScope`. `enter`
-   sets the cursor's team active: it pushes `scope.switch_team` over
-   the live socket and persists via `config.SetTeam` on success. `c`
-   opens the create-team modal. The pane auto-activates when the
-   startup access check finds the configured team unreachable,
-   surfacing a "membership lost" banner.
+   sets the cursor's team active: it reopens the event stream for that
+   team (the `tenant` header), the new stream replacing the old once
+   open, and persists via `config.SetTeam` only then. `c` opens the
+   create-team modal. The pane auto-activates when the startup access
+   check finds the configured team unreachable, surfacing a "membership
+   lost" banner. When the server refuses the configured team at launch,
+   or refuses to reopen the stream for it later (the membership was
+   lost), the console opens the stream for the server's default team and
+   the pane says why.
 
 4. **Connection** (key `4`): diagnostics: scope summary (user, team,
    role, plan, active stream count), uptime, push counts by event,
    reconnect history, an external-service health table, and the log
    file path. On a hard connect failure the pane instead leads with a
-   classified diagnostic (headline, the WS URL tried, "what to try"
+   classified diagnostic (headline, the stream URL tried, "what to try"
    hints, the settings-file path, and the raw error in dim italic).
    No per-event noise; actionable errors go inline next to the action
    that produced them, not here.
 
 The header renders the numbered pane tabs on the left and, on the
 right, the active team label, a liveness status pill, and the
-server-time clock. The status pill carries **liveness only**
+server-time clock (the local clock corrected by the offset of the
+stream response's `Date` header). The status pill carries **liveness only**
 (`connecting…`, `connected`, `reconnecting in Ns (attempt N)`,
 `disconnected`, or a classified error); plan tier and stream count
 live on the Connection pane where the user looks them up deliberately.
@@ -220,7 +229,8 @@ base for the authoritative coalescer behavior.
 
 ## Reconnection UX
 
-When the wschannel session loop detects a disconnect:
+When the event stream ends unexpectedly (the server restarted, the
+network dropped, 45 s passed without a byte):
 
 1. The header status flips to `reconnecting in Ns (attempt N)` with a
    live 1-second countdown driven by `reconnectTickMsg`.
@@ -230,8 +240,8 @@ When the wschannel session loop detects a disconnect:
 3. On successful reconnect:
    - A closing `server.up` marker shows the total downtime in the ID
      column.
-   - All previously active streams are re-subscribed (via
-     `monitor.replayAfterReconnect`).
+   - The stream was reopened for the same streams and team, so nothing
+     needs replaying; events sent while it was down are not seen.
    - The Connection pane's reconnect counter increments and total
      downtime accumulates.
    - The header reverts to the `connected` state.

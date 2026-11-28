@@ -5,8 +5,8 @@ package console
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -19,12 +19,14 @@ import (
 	lipgloss "charm.land/lipgloss/v2"
 	"github.com/truestamp/truestamp-cli/internal/console/events"
 	"github.com/truestamp/truestamp-cli/internal/items"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
+	"github.com/truestamp/truestamp-cli/internal/sse"
+	"github.com/truestamp/truestamp-cli/internal/strictjson"
 	"github.com/truestamp/truestamp-cli/internal/ui"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
 )
 
 // hashTypeOption describes one supported `hash_type` value the
-// server accepts on items.create. Mirrors lib/truestamp/hash.ex's
+// server accepts on an item's claims. Mirrors lib/truestamp/hash.ex's
 // @hash_types map on the v2 backend, Display matches the server's
 // `name` field exactly so the same canonical string ("SHA-256",
 // "BLAKE2b", "MD5", …) appears everywhere this hash type is shown:
@@ -113,11 +115,17 @@ const claimsOnlyMinDescription = 32
 // chrome are all standard charm widgets, no hand-rolled textinput
 // management.
 //
-// After submission the pane switches into "watching" mode and surfaces
-// lifecycle pushes (item.created → item.updated → item.committed) for
-// the just-created item.
+// Submit creates the item over the JSON:API, by the code `truestamp items
+// create` uses (items.CreateItemCtx), and then adds the item's own stream,
+// items.<id>, to the event stream. The pane then switches into "watching"
+// mode and surfaces lifecycle pushes (item.created → item.updated →
+// item.committed) for the just-created item.
 type newItemModel struct {
-	client *wschannel.Client
+	client streamUpdater
+	apiURL string
+	// scope is the root model's activeScope: an item is created in the
+	// team the event stream is open for.
+	scope *activeScope
 
 	state newItemState
 	form  *huh.Form
@@ -133,6 +141,9 @@ type newItemModel struct {
 	// Created item state.
 	created     *createdItem
 	transitions []itemTransition
+	// watchErr is why the item's stream could not be added, when it
+	// could not: the item was created, but its transitions will not show.
+	watchErr string
 
 	formError string
 	// formReasons is the last refusal's claims_reasons, each shown with
@@ -148,24 +159,24 @@ const (
 	formWatching
 )
 
+// createdItem is what the watching card shows of a created item, from
+// the server's answer to the create.
 type createdItem struct {
-	ID     string `json:"id"`
-	State  string `json:"state"`
-	Claims struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Hash        string `json:"hash"`
-		HashType    string `json:"hash_type"`
-	} `json:"claims"`
-	ClaimsHash string `json:"claims_hash"`
-	ItemHash   string `json:"item_hash"`
+	ID          string
+	State       string
+	Name        string
+	Description string
+	Hash        string
+	HashType    string
+	ClaimsHash  string
+	ItemHash    string
 	// ItemCode is the item code the server issued the item (SPEC.md
-	// section 3.9 (The item code)), the reply's item_code: a name for the
-	// item, shown beside ItemHash and never in its place.
-	ItemCode string `json:"item_code"`
-	// ClaimsJCS is the reply's claims_jcs: the claims in canonical form
+	// section 3.9 (The item code)): a name for the item, shown beside
+	// ItemHash and never in its place.
+	ItemCode string
+	// ClaimsJCS is the server's claims_jcs: the claims in canonical form
 	// (RFC 8785), exactly as the server keeps them and ClaimsHash covers.
-	ClaimsJCS string `json:"-"`
+	ClaimsJCS string
 }
 
 type itemTransition struct {
@@ -174,20 +185,27 @@ type itemTransition struct {
 	state string
 }
 
-// itemCreateReplyMsg is dispatched after the items.create round-trip.
-// reasons holds a claims refusal's claims_reasons, beside err.
+// itemCreateReplyMsg is dispatched after the create and the watch.
+// reasons holds a claims refusal's reasons, beside err; watchErr is set
+// when the item was created but its stream could not be added.
 type itemCreateReplyMsg struct {
-	item    *createdItem
-	err     error
-	reasons []items.ClaimsReason
+	item     *createdItem
+	err      error
+	reasons  []items.ClaimsReason
+	watchErr string
 }
 
 // resetFormMsg requests resetting the pane back to a blank form.
 type resetFormMsg struct{}
 
-func newNewItemModel(client *wschannel.Client) *newItemModel {
+func newNewItemModel(client streamUpdater, apiURL string, scope *activeScope) *newItemModel {
+	if scope == nil {
+		scope = &activeScope{}
+	}
 	m := &newItemModel{
 		client:   client,
+		apiURL:   apiURL,
+		scope:    scope,
 		state:    formEntering,
 		formMode: formModeExternal,
 	}
@@ -382,13 +400,21 @@ func (m *newItemModel) Update(msg tea.Msg) (*newItemModel, tea.Cmd) {
 		m.formReasons = nil
 		m.state = formWatching
 		m.created = tmsg.item
+		m.watchErr = tmsg.watchErr
 		m.transitions = []itemTransition{
 			{when: time.Now(), kind: "item.created", state: tmsg.item.State},
 		}
 		return m, nil
 
 	case resetFormMsg:
+		// Stop following the item the pane was watching, so watches do not
+		// pile up in the stream set across many created items.
+		var unwatch tea.Cmd
+		if m.created != nil && m.watchErr == "" {
+			unwatch = m.unwatchCmd(m.created.ID)
+		}
 		m.created = nil
+		m.watchErr = ""
 		m.transitions = nil
 		m.formMode = formModeExternal
 		m.formName = ""
@@ -399,7 +425,7 @@ func (m *newItemModel) Update(msg tea.Msg) (*newItemModel, tea.Cmd) {
 		m.formReasons = nil
 		m.state = formEntering
 		m.form = m.makeForm()
-		return m, m.form.Init()
+		return m, tea.Batch(m.form.Init(), unwatch)
 
 	case tea.KeyPressMsg:
 		// Watching mode: `n` or `esc` both return to a fresh form.
@@ -447,14 +473,14 @@ func (m *newItemModel) Update(msg tea.Msg) (*newItemModel, tea.Cmd) {
 	return m, cmd
 }
 
-// buildCreateItemPayload builds the items.create payload from form
-// state: {claims_json, watch}, where claims_json is the claims the form
-// states as a JSON text, each value exactly as typed. Nothing is trimmed
-// or case-folded, and nothing is filled in: a field left empty is
-// omitted, as the server refuses an empty optional string, and a hash
-// with no hash type chosen is sent without one. In claims-only mode the
-// hash fields are left out.
-func buildCreateItemPayload(mode, name, description, hash, hashType string) map[string]any {
+// buildClaimsText builds the claims the form states as one JSON text, each
+// value exactly as typed. Nothing is trimmed or case-folded, and nothing
+// is filled in: a field left empty is omitted, as the server refuses an
+// empty optional string, and a hash with no hash type chosen is sent
+// without one. In claims-only mode the hash fields are left out. Each
+// value is written by items.ClaimsJSONString, the writer `truestamp items
+// create` uses for the claims it builds from flags.
+func buildClaimsText(mode, name, description, hash, hashType string) []byte {
 	type member struct{ name, value string }
 	members := []member{{"name", name}}
 	if description != "" {
@@ -480,76 +506,121 @@ func buildCreateItemPayload(mode, name, description, hash, hashType string) map[
 		text.Write(items.ClaimsJSONString(mb.value))
 	}
 	text.WriteByte('}')
-
-	return map[string]any{
-		"claims_json": text.String(),
-		"watch":       true,
-	}
+	return []byte(text.String())
 }
+
+// itemStream is the stream id of one item's own events.
+func itemStream(id string) string { return "items." + id }
 
 func (m *newItemModel) submit() tea.Cmd {
 	client := m.client
-	payload := buildCreateItemPayload(m.formMode, m.formName, m.formDescription, m.formHash, m.formHashType)
+	apiURL := m.apiURL
+	team := m.scope.TeamID
+	claims := buildClaimsText(m.formMode, m.formName, m.formDescription, m.formHash, m.formHashType)
 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		reply, err := client.Push(ctx, lobbyTopic, "items.create", payload)
-		if err != nil {
-			return itemCreateReplyMsg{err: err}
-		}
-		return parseCreateReply(reply.Status, reply.Response)
+		return createAndWatch(ctx, client, apiURL, team, claims)
 	}
 }
 
-// parseCreateReply reads an items.create reply. A refusal is its code and
-// message, with each claims_reasons entry kept; a success is the item,
-// with the reply's claims_jcs and claims_hash.
-func parseCreateReply(status string, response jsontext.Value) itemCreateReplyMsg {
-	if status != "ok" {
-		var e struct {
-			Code          string               `json:"code"`
-			Message       string               `json:"message"`
-			ClaimsReasons []items.ClaimsReason `json:"claims_reasons"`
-		}
-		_ = json.Unmarshal(response, &e)
-		msg := e.Message
-		if msg == "" {
-			msg = string(response)
-		}
-		if len(e.ClaimsReasons) > 0 {
-			msg = "the server refused the claims"
-		}
-		return itemCreateReplyMsg{err: fmt.Errorf("%s: %s", e.Code, msg), reasons: e.ClaimsReasons}
+// createAndWatch checks claims as `truestamp items create` checks the
+// claims it sends (the strict reader, J5 among its rules, and the
+// service's number-length limit), creates the item in team over the
+// JSON:API, and adds the item's stream to the event stream.
+func createAndWatch(ctx context.Context, client streamUpdater, apiURL, team string, claims []byte) itemCreateReplyMsg {
+	if _, err := strictjson.Parse(claims); err != nil {
+		return itemCreateReplyMsg{err: fmt.Errorf("the claims are not valid JSON: %w", err)}
 	}
-	var resp struct {
-		Item       createdItem `json:"item"`
-		ClaimsJCS  string      `json:"claims_jcs"`
-		ClaimsHash string      `json:"claims_hash"`
-	}
-	if err := json.Unmarshal(response, &resp); err != nil {
+	if err := items.CheckNumberLengths(claims); err != nil {
 		return itemCreateReplyMsg{err: err}
 	}
-	resp.Item.ClaimsJCS = resp.ClaimsJCS
-	if resp.ClaimsHash != "" {
-		resp.Item.ClaimsHash = resp.ClaimsHash
+	resp, err := items.CreateItemCtx(ctx, apiURL, team, claims, "", nil)
+	if err != nil {
+		return createFailure(err)
 	}
-	return itemCreateReplyMsg{item: &resp.Item}
+	reply := itemCreateReplyMsg{item: &createdItem{
+		ID:          resp.ID,
+		State:       resp.State,
+		Name:        resp.Name,
+		Description: resp.Description,
+		Hash:        resp.Hash,
+		HashType:    resp.HashType,
+		ClaimsHash:  resp.ClaimsHash,
+		ItemHash:    resp.ItemHash,
+		ItemCode:    resp.ItemCode,
+		ClaimsJCS:   resp.ClaimsJCS,
+	}}
+	if client != nil {
+		if _, err := client.Update(ctx, func(s sse.Subscription) sse.Subscription { return s.With(itemStream(resp.ID)) }); err != nil {
+			reply.watchErr = err.Error()
+		}
+	}
+	return reply
 }
 
-func (m *newItemModel) handlePush(msg pushMsg) {
+// createFailure tells a refused create: the server's refusal of the
+// claims with each reason and its pointer, the retryable item code
+// refusal, or the server's own answer.
+func createFailure(err error) itemCreateReplyMsg {
+	var refused *items.ClaimsRefusedError
+	if errors.As(err, &refused) {
+		msg := fmt.Sprintf("the server refused the claims (HTTP %d)", refused.Status)
+		for _, o := range refused.Others {
+			msg += "; " + o
+		}
+		return itemCreateReplyMsg{err: errors.New(msg), reasons: refused.Reasons}
+	}
+	var apiErr *jsonapi.APIError
+	if errors.As(err, &apiErr) {
+		if errors.Is(err, items.ErrItemCodeUnavailable) {
+			return itemCreateReplyMsg{err: fmt.Errorf("%s: %s Nothing was created; submit again", items.CodeItemCodeUnavailable, apiErr.Detail)}
+		}
+		return itemCreateReplyMsg{err: apiErr}
+	}
+	return itemCreateReplyMsg{err: err}
+}
+
+// watchLost records that the item's stream was dropped from the event
+// stream because the server refused it when the stream was opened again,
+// so the card says why the item no longer updates.
+func (m *newItemModel) watchLost(why error) {
+	if m.created != nil && m.watchErr == "" {
+		m.watchErr = "the server refused the item's stream: " + why.Error()
+	}
+}
+
+// unwatchCmd removes an item's stream from the event stream.
+func (m *newItemModel) unwatchCmd(id string) tea.Cmd {
+	client := m.client
+	if client == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), streamChangeTimeout)
+		defer cancel()
+		_, _ = client.Update(ctx, func(s sse.Subscription) sse.Subscription { return s.Without(itemStream(id)) })
+		return nil
+	}
+}
+
+// handlePush logs a push of the watched item. Its deletion also removes
+// the item's stream from the event stream, since the server would refuse
+// the watch on the next open, and says so on the card.
+func (m *newItemModel) handlePush(msg pushMsg) tea.Cmd {
 	if m.state != formWatching || m.created == nil {
-		return
+		return nil
 	}
 	if msg.Event != "stream" {
-		return
+		return nil
 	}
 	var p events.Push
 	if err := json.Unmarshal(msg.Payload, &p); err != nil {
-		return
+		return nil
 	}
 	if !strings.HasPrefix(p.Kind, "item.") {
-		return
+		return nil
 	}
 	var d struct {
 		ID    string `json:"id"`
@@ -557,7 +628,7 @@ func (m *newItemModel) handlePush(msg pushMsg) {
 	}
 	_ = json.Unmarshal(p.Data, &d)
 	if d.ID != m.created.ID {
-		return
+		return nil
 	}
 	m.transitions = append(m.transitions, itemTransition{
 		when:  time.Now(),
@@ -567,6 +638,11 @@ func (m *newItemModel) handlePush(msg pushMsg) {
 	if len(m.transitions) > maxTransitions {
 		m.transitions = m.transitions[len(m.transitions)-maxTransitions:]
 	}
+	if p.Kind == "item.deleted" && m.watchErr == "" {
+		m.watchErr = "the item was deleted"
+		return m.unwatchCmd(m.created.ID)
+	}
+	return nil
 }
 
 // maxTransitions caps the lifecycle log for a watched item so a long
@@ -639,7 +715,7 @@ func (m *newItemModel) renderWatching(width, height int) string {
 		Bold(true).
 		Foreground(ui.Green).
 		Render("✓ Submitted")
-	if name := strings.TrimSpace(m.created.Claims.Name); name != "" {
+	if name := strings.TrimSpace(m.created.Name); name != "" {
 		title += "  " + lipgloss.NewStyle().Bold(true).Render(name)
 	}
 
@@ -659,9 +735,9 @@ func (m *newItemModel) renderWatching(width, height int) string {
 
 	fields := []cardField{
 		{label: "ID", value: m.created.ID},
-		{label: "Name", value: m.created.Claims.Name},
+		{label: "Name", value: m.created.Name},
 	}
-	if desc := strings.TrimSpace(m.created.Claims.Description); desc != "" {
+	if desc := strings.TrimSpace(m.created.Description); desc != "" {
 		fields = append(fields, cardField{
 			label: "Description",
 			value: desc,
@@ -672,9 +748,9 @@ func (m *newItemModel) renderWatching(width, height int) string {
 	// Hash type and Hash are only meaningful in external-hash mode. For
 	// claims-as-source-of-truth items the server returns no hash, so
 	// rendering empty rows would be misleading, omit them entirely.
-	if h := strings.TrimSpace(m.created.Claims.Hash); h != "" {
+	if h := strings.TrimSpace(m.created.Hash); h != "" {
 		fields = append(fields,
-			cardField{label: "Hash type", value: displayHashType(m.created.Claims.HashType)},
+			cardField{label: "Hash type", value: displayHashType(m.created.HashType)},
 			cardField{label: "Hash", value: h},
 		)
 	}
@@ -699,7 +775,10 @@ func (m *newItemModel) renderWatching(width, height int) string {
 			transitionStyle.Render(t.kind),
 			t.state)
 	}
-	if len(m.transitions) == 1 {
+	if m.watchErr != "" {
+		sb.WriteString("\n  ")
+		sb.WriteString(formErrorStyle.Render("Live updates for this item are unavailable: " + m.watchErr))
+	} else if len(m.transitions) == 1 {
 		sb.WriteString("\n  ")
 		sb.WriteString(lipgloss.NewStyle().Faint(true).Render(
 			"waiting for state transitions… (will arrive when the item is committed to a block)"))

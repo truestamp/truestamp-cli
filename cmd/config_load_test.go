@@ -76,16 +76,16 @@ func TestCLI_PlainHTTPBaseURLIsRefused(t *testing.T) {
 	}
 }
 
-// console --ws-url carries the credential as base_url does, so a ws://
-// override to a host that is not loopback is refused, exit 1, before the
-// console dials or reads a terminal. Mutant killed: the override used as
-// given.
-func TestCLI_ConsolePlainWSURLIsRefused(t *testing.T) {
-	_, stderr, err := runSplit(t, "console", "--api-key", "k", "--ws-url", "ws://example.com/console/websocket")
+// console has no --ws-url: the event stream's URL is derived from
+// --base-url alone, and the flag is gone with no alias or hidden shim, so
+// passing it is an unknown flag, exit 1, before the console opens
+// anything. Mutant killed: the flag kept (hidden or deprecated).
+func TestCLI_ConsoleHasNoWSURLFlag(t *testing.T) {
+	_, stderr, err := runSplit(t, "console", "--api-key", "k", "--ws-url", "wss://www.truestamp.com/console/websocket")
 	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
 		t.Fatalf("exit: %v, want 1\n%s", err, stderr)
 	}
-	if !strings.Contains(stderr, "uses ws:// to a non-loopback host; credentials would be sent unencrypted, use wss://") {
+	if !strings.Contains(stderr, "unknown flag: --ws-url") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
 }

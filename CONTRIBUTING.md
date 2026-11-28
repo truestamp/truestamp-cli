@@ -29,7 +29,6 @@ task build      # Build for current platform -> build/truestamp
 | `goreleaser`, `cosign`, `syft` | `task release-check`, `task release-snapshot`, the release workflow |
 | `shellcheck` | CI's `docs/install.sh` lint |
 | `caddy` | `task docs-serve` |
-| `websocat` | manual `truestamp console` wire-protocol testing |
 
 Do **not** `go install` the linters at `@latest`. CI deliberately invokes the same Taskfile tasks you run locally so that tool versions come from `.tool-versions` and nothing can drift between a developer machine and CI. A `go install`-ed binary also lives in the active Go toolchain's bin directory and is shadowed the moment the Go version moves.
 
@@ -62,19 +61,18 @@ The one exception is annotated tags: jj does not create them, so the release flo
 | `task build-all` | Cross-compiles all 6 release targets into `build/` | ~10 s | Checking a platform-specific change |
 | `task test` | `go test ./...`, every `TestXxx` plus `FuzzXxx` seed replay across 42 test packages | ~11 s cold, <1 s fully cached | While iterating on code |
 | `task test-nonet` | The whole suite (`go test -count=1 ./...`), or the command after `--`, under the macOS no-network guard in `tools/nonet/`: every connection off loopback, loopback ports 4000 to 4003, 5432 and 4369, DNS, the Docker and Postgres sockets and the keychain tool refused, after a control that must see each refusal; a run that passes with a recorded attempt fails | ~40 s | Before pushing a change to any test; an agent runs every test this way (`task test-nonet -- go vet ./...` for one command) |
-| `task gate` | The CLI's full gate: under the no-network guard of `task test-nonet`, `go test -count=1 ./...`, the same under `-race`, the fuzz seed replay, the chaos tests, `task lint` and the 6 cross-compiles of `task build-all`; then `govulncheck ./...` outside the guard, running no tests, the gate's only network read; then a check of `go.mod`'s modules. Each step's output goes to its own `tmp/gate/<step>.log`, a failed step never stops the next, and the verdict is written last to `tmp/gate/latest.status`, one `GATE_STEP` line per step with its exit code and `GATE_VERDICT=PASS` only when every step exited 0, else `FAIL`; it exits non-zero on `FAIL` | ~2 min | Closing a change: `task gate` is what closes one (macOS only, as `task test-nonet`); `task precommit` stays as it is, the quick check before each commit |
+| `task gate` | The CLI's full gate: under the no-network guard of `task test-nonet`, `go test -count=1 ./...`, the same under `-race`, the fuzz seed replay, `task lint` and the 6 cross-compiles of `task build-all`; then `govulncheck ./...` outside the guard, running no tests, the gate's only network read; then a check of `go.mod`'s modules. Each step's output goes to its own `tmp/gate/<step>.log`, a failed step never stops the next, and the verdict is written last to `tmp/gate/latest.status`, one `GATE_STEP` line per step with its exit code and `GATE_VERDICT=PASS` only when every step exited 0, else `FAIL`; it exits non-zero on `FAIL` | ~2 min | Closing a change: `task gate` is what closes one (macOS only, as `task test-nonet`); `task precommit` stays as it is, the quick check before each commit |
 | `task gate-status` | Prints the last finished gate's `GATE_STEP` lines and `GATE_VERDICT=PASS` or `FAIL`, or `GATE_VERDICT=UNKNOWN` when `tmp/gate/latest.status` is absent, since the gate deletes it first and a run that is killed or never finishes writes none | instant | Reading the gate's verdict, the only place to read it; exits 0 only on `PASS` |
 | `task precommit` | `fmt` + `lint` + `vuln-check` + `test` + `build` | seconds on a hot cache | Before every commit |
 | `task precommit-full` | `fmt` + `lint` + `test-race` + `fuzz` (seed corpus) + `vuln-check` + `build-all` | seconds hot cache, minutes cold | Before opening a PR or cutting a release |
 | `task test-race` | Full suite under the race detector (`-race`) | ~15 s | When touching goroutines or package-level state |
-| `task test-chaos` | `wschannel` reconnect-under-stress cases behind the `chaos` build tag, under `-race` | ~11 s | When touching the WebSocket session loop |
 | `task test-coverage` | Per-package coverage summary | ~12 s | Quick "where are the gaps?" check |
 | `task test-coverage-full` | Coverage including CLI subprocess tests, plus an HTML report | ~15 s | Before investing in more tests |
 | `task bench` | Every `BenchmarkXxx` with `-benchmem` | ~30 s | Before merging a change that may affect hot paths |
 | `task bench-compare` | Same, with `-count=5`, writes a baseline file for `benchstat` | ~2 min | A/B comparing performance between branches |
 | `task fuzz` | Smoke-runs every `FuzzXxx` with its seed corpus (no mutation) | ~2 s | Explicit fuzz-seed pass (subsumed by `task test`) |
-| `task fuzz-codec` | Active mutation fuzzing of the 3 `wschannel` codec/redactor targets, 30 s each | ~90 s | When touching the Phoenix frame codec or redactor |
-| `task fuzz-deep` | Active mutation fuzzing, default 15 s per target across 54 targets | ~15 min | Hardening pass before a release; override with `DURATION=1m task fuzz-deep` |
+| `task fuzz-sse` | Active mutation fuzzing of the console's event stream parser (`FuzzParse`), 30 s | ~30 s | When touching `internal/sse/parse.go` |
+| `task fuzz-deep` | Active mutation fuzzing, default 15 s per target across 52 targets | ~15 min | Hardening pass before a release; override with `DURATION=1m task fuzz-deep` |
 | `task fuzz-list` | Print the fuzz-target inventory | instant | Discover what's covered |
 | `task lint` | `task vet` + `task fmt-check` + `task staticcheck` + `task gosec` | ~3 s | Part of `precommit`; the four sub-tasks also run standalone |
 | `task vuln-check` | `govulncheck ./...` against `go.mod` plus the stdlib | ~5 s | After a `go.mod` change or Go toolchain bump |
@@ -127,15 +125,10 @@ New code is expected to ship with tests. The repo has **eight categories** of te
 
 ### Fuzz tests (`FuzzXxx`)
 
-- **54 targets across 19 packages** covering every parser that touches attacker-controlled bytes: the strict JSON reader every proof, keyring and claims text goes through, the keyring and API response bodies, encoding decoders, compact Merkle proofs, TOML config, tar.gz extraction (path-traversal defense), OAuth discovery and session decoding, Phoenix frames, and ID / timestamp / URL / public-key parsers. Run `task fuzz-list` for the current inventory.
+- **52 targets across 19 packages** covering every parser that touches attacker-controlled bytes: the strict JSON reader every proof, keyring and claims text goes through, the keyring and API response bodies, encoding decoders, compact Merkle proofs, TOML config, tar.gz extraction (path-traversal defense), OAuth discovery and session decoding, the console's event stream lines, and ID / timestamp / URL / public-key parsers. Run `task fuzz-list` for the current inventory.
 - Go's native fuzz framework calls your target in-process (no subprocess cost). Seed corpus lives in `f.Add()` calls; `go test` replays it as regression tests on every run. Active mutation kicks in only with `-fuzz=...`.
 - Add a fuzz target whenever you write a parser that consumes external bytes. Assert at minimum "no panic"; add stronger invariants (round-trip, bounded output, and so on) where the semantics support it. See `internal/selfupgrade/fuzz_test.go`'s `FuzzExtractBinary` for a direct path-traversal assertion inside the fuzz callback.
 - Crashing inputs discovered during fuzzing are auto-saved under `<pkg>/testdata/fuzz/FuzzXxx/` and become permanent regression seeds. Commit these. After a `task fuzz-deep` session, `find . -path '*/testdata/fuzz/*' -type f` lists what to track.
-
-### Chaos tests (`task test-chaos`)
-
-- Reconnect-under-stress cases for `internal/wschannel`, gated behind the `chaos` build tag so they don't pad every plain `go test` run.
-- They take ~10 s because of deliberate reconnect-backoff sleeps. CI runs them on every PR, so run `task test-chaos` before pushing a change to the WebSocket session loop.
 
 ### Benchmarks (`BenchmarkXxx`)
 
@@ -152,7 +145,7 @@ New code is expected to ship with tests. The repo has **eight categories** of te
 
 - `task test-coverage` is a fast per-package summary with no subprocess instrumentation. It **understates `cmd/` badly** (~24%), because the CLI integration tests exercise a subprocess whose coverage it cannot see.
 - `task test-coverage-full` builds the CLI binary with `-cover` so those subprocess runs are counted too, merges the test-process and subprocess covdata, and emits `coverage.out` plus `coverage.html`. This is the honest number: it moves `cmd/` to ~71% and reports a repo total around 72%.
-- Coverage is uneven by design rather than uniformly high. The packages that decide a proof's verdict, and the readers and registries they rest on, sit at 90% and above (`verifier` and its `bitcoin`, `ed25519`, `keyring` and `source` packages, `strictjson`, `registry`, `specdata`, `jcs`, `itemcode`, `tscrypto`, `encoding`). The packages that sit lower are dominated by interactive TTY rendering, platform-specific branches, and long-lived network sessions (`console/*`, `ui`, `wschannel`, `auth`, `selfupgrade`), or are the fetch and API clients whose paths the `cmd/` subprocess tests exercise (`proof`, `items`, `external`). When adding tests, prefer raising a verdict-bearing package over chasing a repo-wide percentage.
+- Coverage is uneven by design rather than uniformly high. The packages that decide a proof's verdict, and the readers and registries they rest on, sit at 90% and above (`verifier` and its `bitcoin`, `ed25519`, `keyring` and `source` packages, `strictjson`, `registry`, `specdata`, `jcs`, `itemcode`, `tscrypto`, `encoding`). The packages that sit lower are dominated by interactive TTY rendering, platform-specific branches, and long-lived network sessions (`console/*`, `ui`, `sse`, `auth`, `selfupgrade`), or are the fetch and API clients whose paths the `cmd/` subprocess tests exercise (`proof`, `items`, `external`). When adding tests, prefer raising a verdict-bearing package over chasing a repo-wide percentage.
 
 ### Static analysis (`task lint`) and vulnerability scan (`task vuln-check`)
 

@@ -44,6 +44,19 @@ type fakeAS struct {
 
 // rateLimit makes the next n token and revocation requests answer 429
 // with the given Retry-After header (none when empty).
+// bearerOf returns the credential azr puts in a request's Authorization
+// header.
+func bearerOf(ctx context.Context, azr Authorizer) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1/", nil)
+	if err != nil {
+		return "", err
+	}
+	if err := azr.Authorize(ctx, req); err != nil {
+		return "", err
+	}
+	return strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "), nil
+}
+
 func (f *fakeAS) rateLimit(n int, retryAfter string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -110,7 +123,7 @@ func (f *fakeAS) handleDiscovery(w http.ResponseWriter, _ *http.Request) {
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"response_types_supported":              []string{"code"},
 		"code_challenge_methods_supported":      []string{"S256"},
-		"scopes_supported":                      []string{"api:read", "api:write", "console:read", "console:write"},
+		"scopes_supported":                      []string{"api:read", "api:write", "console:read"},
 		"token_endpoint_auth_methods_supported": []string{"none"},
 	})
 }
@@ -152,7 +165,7 @@ func (f *fakeAS) handleToken(w http.ResponseWriter, r *http.Request) {
 			writeTokenError(w, "invalid_grant")
 			return
 		}
-		f.issueTokens(w, "api:read api:write console:read console:write")
+		f.issueTokens(w, "api:read api:write console:read")
 	case "refresh_token":
 		rt := r.PostForm.Get("refresh_token")
 		f.mu.Lock()
@@ -277,9 +290,9 @@ func TestLoginAndRefreshRotation(t *testing.T) {
 	if authz.Mode() != ModeOAuth {
 		t.Fatalf("expected OAuth mode, got %v", authz.Mode())
 	}
-	tok, err := authz.BearerToken(ctx)
+	tok, err := bearerOf(ctx, authz)
 	if err != nil {
-		t.Fatalf("BearerToken (refresh): %v", err)
+		t.Fatalf("bearerOf (refresh): %v", err)
 	}
 	if tok != "access-2" {
 		t.Fatalf("expected refreshed access token access-2, got %q", tok)
@@ -425,17 +438,17 @@ func TestForceRefreshRotatesValidToken(t *testing.T) {
 	azr := Resolve(Credentials{}, store)
 
 	// The freshly-minted token is still valid; ForceRefresh must rotate it
-	// anyway (this is what breaks the WS token_expired clock-skew loop).
-	tok1, err := azr.BearerToken(ctx)
+	// anyway (this is what breaks the event stream's token_expired clock-skew loop).
+	tok1, err := bearerOf(ctx, azr)
 	if err != nil || tok1 != "access-1" {
-		t.Fatalf("BearerToken before = %q, %v", tok1, err)
+		t.Fatalf("bearerOf before = %q, %v", tok1, err)
 	}
 	if err := azr.ForceRefresh(ctx); err != nil {
 		t.Fatalf("ForceRefresh: %v", err)
 	}
-	tok2, err := azr.BearerToken(ctx)
+	tok2, err := bearerOf(ctx, azr)
 	if err != nil || tok2 != "access-2" {
-		t.Fatalf("BearerToken after ForceRefresh = %q, %v (want access-2)", tok2, err)
+		t.Fatalf("bearerOf after ForceRefresh = %q, %v (want access-2)", tok2, err)
 	}
 	reloaded, err := store.Load()
 	if err != nil || reloaded.RefreshToken != "refresh-2" {

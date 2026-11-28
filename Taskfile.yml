@@ -136,17 +136,10 @@ tasks:
     cmds:
       - go test -v ./...
 
-  test-chaos:
-    desc: Run wschannel chaos tests under -race (no live server needed)
+  fuzz-sse:
+    desc: Fuzz the console's event stream parser (30s)
     cmds:
-      - go test -tags=chaos -count=1 -race -timeout=120s ./internal/wschannel/...
-
-  fuzz-codec:
-    desc: Fuzz wschannel JSON codec and redactor (30s per target)
-    cmds:
-      - go test -run=^$ -fuzz=FuzzFrameUnmarshal -fuzztime=30s ./internal/wschannel/
-      - go test -run=^$ -fuzz=FuzzParseReply -fuzztime=30s ./internal/wschannel/
-      - go test -run=^$ -fuzz=FuzzRedactSecrets -fuzztime=30s ./internal/wschannel/
+      - go test -run=^$ -fuzz=FuzzParse -fuzztime=30s ./internal/sse/
 
   test-coverage:
     desc: Run tests with coverage summary
@@ -347,7 +340,7 @@ tasks:
   # finishes leaves none. Each step runs unpiped, its output in its own
   # tmp/gate/<step>.log and its exit code recorded, and a failed step never
   # stops the next, so every step reports. The tests, the race run, the fuzz
-  # seed replay, the chaos tests, lint and the cross-compiles run under the
+  # seed replay, lint and the cross-compiles run under the
   # no-network guard, set up as test-nonet sets it up, so each of their logs
   # shows the guard's control and its count of recorded attempts, and nonet's
   # own code (3 the control failed, 4 a recorded attempt) is the step's.
@@ -363,13 +356,13 @@ tasks:
   # script. A step runs task with -x, so its code is the failing command's
   # and not Task's 201.
   gate:
-    desc: "The CLI's full gate, the check that closes a change (precommit stays the quick check before a commit), with its verdict in tmp/gate/latest.status (read it with task gate-status). It deletes the last verdict first, then runs each step unpiped, its output in tmp/gate/<step>.log, carrying on past a failed step: the no-network guard's recorder (macOS only, as test-nonet); under the guard, go test -count=1 ./..., the same under -race, the fuzz seed replay, the chaos tests, task lint and build-all's six cross-compiles; then vuln-check (govulncheck ./..., with GOPROXY=off and GOTOOLCHAIN=local, so the go command it starts fetches no module and no toolchain) outside the guard, running no tests, the gate's only network read; then the go.mod check (no oklog/ulid, no fxamacker/cbor, transparency-dev/merkle present). It writes one GATE_STEP line per step with its exit code and GATE_VERDICT=PASS only when every step exited 0, else GATE_VERDICT=FAIL, and exits non-zero on FAIL."
+    desc: "The CLI's full gate, the check that closes a change (precommit stays the quick check before a commit), with its verdict in tmp/gate/latest.status (read it with task gate-status). It deletes the last verdict first, then runs each step unpiped, its output in tmp/gate/<step>.log, carrying on past a failed step: the no-network guard's recorder (macOS only, as test-nonet); under the guard, go test -count=1 ./..., the same under -race, the fuzz seed replay, task lint and build-all's six cross-compiles; then vuln-check (govulncheck ./..., with GOPROXY=off and GOTOOLCHAIN=local, so the go command it starts fetches no module and no toolchain) outside the guard, running no tests, the gate's only network read; then the go.mod check (no oklog/ulid, no fxamacker/cbor, transparency-dev/merkle present). It writes one GATE_STEP line per step with its exit code and GATE_VERDICT=PASS only when every step exited 0, else GATE_VERDICT=FAIL, and exits non-zero on FAIL."
     silent: true
     cmds:
       - |
         set -u
         dir="tmp/gate"
-        names="guard test race fuzz chaos lint build-all vuln-check go-mod"
+        names="guard test race fuzz lint build-all vuln-check go-mod"
         mkdir -p "$dir"
         rm -f "$dir/latest.status"
         for name in $names; do rm -f "$dir/$name.log"; done
@@ -417,7 +410,6 @@ tasks:
         step test guarded go test -count=1 ./...
         step race guarded go test -race -count=1 ./...
         step fuzz guarded go test -count=1 -run=^Fuzz ./...
-        step chaos guarded go test -tags=chaos -count=1 -race -timeout=120s ./internal/wschannel/...
         step lint guarded "{{.TASK_EXE}}" -x lint
         step build-all guarded "{{.TASK_EXE}}" -x build-all
         step vuln-check env GOPROXY=off GOTOOLCHAIN=local govulncheck ./...

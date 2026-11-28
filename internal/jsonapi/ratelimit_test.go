@@ -336,9 +336,6 @@ func (a rateLimitedAuthorizer) Mode() auth.Mode { return auth.ModeOAuth }
 func (a rateLimitedAuthorizer) Authorize(context.Context, *http.Request) error {
 	return &auth.TokenRateLimitedError{Wait: a.wait}
 }
-func (a rateLimitedAuthorizer) BearerToken(context.Context) (string, error) {
-	return "", &auth.TokenRateLimitedError{Wait: a.wait}
-}
 func (a rateLimitedAuthorizer) ForceRefresh(context.Context) error {
 	return &auth.TokenRateLimitedError{Wait: a.wait}
 }

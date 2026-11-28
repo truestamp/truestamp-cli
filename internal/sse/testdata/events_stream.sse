@@ -1,0 +1,20 @@
+event: welcome
+data: {"active":["blocks","items.018f0000-0000-7000-8000-0000000000c3"],"scope":{"plan":"free","team_id":"018f0000-0000-7000-8000-0000000000b2","user_id":"018f0000-0000-7000-8000-0000000000a1"},"server_version":"1.2.3","streams":[{"id":"blocks","scope":"global","title":"Block lifecycle (created, committed)"},{"id":"blocks.healing","scope":"global","title":"Block healing transitions (forward / reverse)"},{"id":"beacons","scope":"global","title":"Beacons (public projection of new blocks)"},{"id":"commitments.subjects","scope":"global_and_team","title":"Commitments into blocks: every entropy observation's and the current team's items'"},{"id":"commitments.blocks","scope":"global","title":"Commitments of blocks into epochs on public chains (Stellar, Bitcoin)"},{"id":"entropy.nist","scope":"global","title":"NIST beacon entropy observations"},{"id":"entropy.stellar","scope":"global","title":"Stellar entropy observations"},{"id":"entropy.bitcoin","scope":"global","title":"Bitcoin entropy observations"},{"id":"items.team","scope":"team","title":"Items in current team"}]}
+
+event: stream
+id: block.created:018f0000-0000-7000-8000-0000000000e5:2026-11-28T10:15:00.000000Z
+data: {"at":"2026-11-28T10:15:00.005000Z","data":{"block_hash":"1111111111111111111111111111111111111111111111111111111111111111","height":7,"id":"018f0000-0000-7000-8000-0000000000e5","inserted_at":"2026-11-28T10:15:00.000000Z","leaf_count":3,"merkle_root":"2222222222222222222222222222222222222222222222222222222222222222","previous_block_id":"018f0000-0000-7000-8000-0000000000d4","signing_key_id":"00000001","state":"created"},"kind":"block.created","stream":"blocks"}
+
+event: stream
+id: item.updated:018f0000-0000-7000-8000-0000000000c3:2026-11-28T10:15:01.250000Z
+data: {"at":"2026-11-28T10:15:01.260000Z","data":{"block_id":null,"claims":{"description":null,"hash":"abababababababababababababababababababababababababababababababab","hash_type":"sha2-256","name":"report.pdf"},"claims_hash":"3333333333333333333333333333333333333333333333333333333333333333","creator_id":"018f0000-0000-7000-8000-0000000000a1","id":"018f0000-0000-7000-8000-0000000000c3","inserted_at":"2026-11-28T10:14:59.000000Z","item_code":"9WBPKNV7SCP87VZW","item_hash":"4444444444444444444444444444444444444444444444444444444444444444","owner_id":"018f0000-0000-7000-8000-0000000000b2","owner_kind":"team","state":"processing","tags":["fixture"],"team_id":"018f0000-0000-7000-8000-0000000000b2","visibility":"team"},"kind":"item.updated","stream":"items.018f0000-0000-7000-8000-0000000000c3"}
+
+event: stream
+id: blocks:burst:2026-11-28T10:15:02.410000Z
+data: {"at":"2026-11-28T10:15:02.500000Z","data":{"by_kind":{"block.created":1,"block.updated":2},"by_state":{"committed":1,"created":1,"finalized":1},"count":3,"first_at":"2026-11-28T10:15:02.010000Z","last_at":"2026-11-28T10:15:02.410000Z","latest":{"block_hash":"1111111111111111111111111111111111111111111111111111111111111111","height":7,"id":"018f0000-0000-7000-8000-0000000000e5","inserted_at":"2026-11-28T10:15:00.000000Z","leaf_count":3,"merkle_root":"2222222222222222222222222222222222222222222222222222222222222222","previous_block_id":"018f0000-0000-7000-8000-0000000000d4","signing_key_id":"00000001","state":"finalized"},"window_ms":500},"kind":"block.burst","stream":"blocks"}
+
+: ping
+
+event: revoked
+data:
+

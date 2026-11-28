@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
 )
 
 // TestRenderErrorSectionShowsFriendlyContent verifies that, given a
@@ -20,8 +22,8 @@ func TestRenderErrorSectionShowsFriendlyContent(t *testing.T) {
 
 	m := newConnectionModel("/tmp/log", "/home/alice/.config/truestamp/config.toml", nil, &activeScope{})
 	m.setConnError(
-		errors.New(`dial: failed to WebSocket dial: failed to send handshake request: Get "ws://localhost:9999/console/websocket": dial tcp [::1]:9999: connect: connection refused`),
-		"ws://localhost:9999/console/websocket",
+		errors.New(`Get "http://localhost:9999/api/events": dial tcp [::1]:9999: connect: connection refused`),
+		"http://localhost:9999/api/events",
 	)
 
 	out := stripANSI(m.renderErrorSection(120))
@@ -29,7 +31,7 @@ func TestRenderErrorSectionShowsFriendlyContent(t *testing.T) {
 	wantParts := []string{
 		"Connection error",
 		"The server refused the connection.",
-		"ws://localhost:9999/console/websocket",
+		"http://localhost:9999/api/events",
 		"/home/alice/.config/truestamp/config.toml",
 		"open this file in any text editor",
 		"What to try:",
@@ -51,7 +53,8 @@ func TestRenderErrorSectionShowsFriendlyContent(t *testing.T) {
 		"--base-url",
 		"DNS",
 		"TLS handshake",
-		"WebSocket upgrade",
+		"WebSocket",
+		"event stream",
 		"reverse proxy",
 		"staging",
 		"mainnet",
@@ -71,8 +74,8 @@ func TestRenderErrorSectionAuthFailure(t *testing.T) {
 
 	m := newConnectionModel("", "", nil, &activeScope{})
 	m.setConnError(
-		errors.New(`dial: failed to WebSocket dial: expected handshake response status code 101 but got 401`),
-		"wss://www.truestamp.com/console/websocket",
+		&jsonapi.APIError{Status: 401, Detail: "Authentication required", Sentinel: jsonapi.ErrUnauthorized},
+		"https://www.truestamp.com/api/events",
 	)
 
 	out := stripANSI(m.renderErrorSection(120))
@@ -107,7 +110,7 @@ func TestViewSwitchesToErrorOnlyWhenSet(t *testing.T) {
 		t.Errorf("healthy pane should not show Connection error: %s", healthy)
 	}
 
-	m.setConnError(errors.New("dial: failed: no such host"), "ws://nope/")
+	m.setConnError(errors.New("dial tcp: lookup nope: no such host"), "https://nope/api/events")
 	failed := stripANSI(m.View(120, 30))
 	if !strings.Contains(failed, "Connection error") {
 		t.Errorf("failed pane missing Connection error section: %s", failed)

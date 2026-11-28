@@ -1,0 +1,4 @@
+HTTP/1.1 429 Too Many Requests
+content-type: application/vnd.api+json
+
+{"errors":[{"code":"too_many_streams","detail":"At most 5 event streams may be open at once. Close one first.","id":"00000000-0000-7000-8000-000000000000","status":"429","title":"Too Many Requests"}],"jsonapi":{"version":"1.0"}}

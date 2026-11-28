@@ -1,0 +1,4 @@
+HTTP/1.1 406 Not Acceptable
+content-type: application/vnd.api+json
+
+{"errors":[{"code":"not_acceptable","detail":"This route answers with text/event-stream only.","id":"00000000-0000-7000-8000-000000000000","status":"406","title":"Not Acceptable"}],"jsonapi":{"version":"1.0"}}

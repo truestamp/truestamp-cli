@@ -122,11 +122,19 @@ func WithBound(ctx context.Context, bound time.Duration) (context.Context, conte
 	return context.WithValue(ctx, ownBound{}, true), cancel
 }
 
+// Unbounded returns a copy of ctx that [Do] sends a request under with no
+// timeout of its own, so the request lasts as long as ctx does. It is for
+// a response meant to stay open, the console's event stream, whose caller
+// ends it by cancelling ctx and bounds its silences itself.
+func Unbounded(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownBound{}, true)
+}
+
 // Do executes an HTTP request using the shared client. The request's
 // existing [context.Context] (if any) is respected; callers that want
 // cancellation should attach one via [http.Request.WithContext] before
-// calling. A request whose context [WithBound] made is sent without the
-// shared client's timeout, under its context's bound alone, with the
+// calling. A request whose context [WithBound] or [Unbounded] made is sent
+// without the shared client's timeout, under its context's bound alone, with the
 // same transport and redirect policy. If SetUserAgent has been called and
 // the request has no User-Agent header, the configured value is applied.
 func Do(req *http.Request) (*http.Response, error) {

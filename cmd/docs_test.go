@@ -386,6 +386,10 @@ func TestDocs_NoRetiredNames(t *testing.T) {
 		// Only the config key's spelling: the key is verify.offline.
 		"verify.skip_external": "the config key is verify.offline",
 		"--skip-external":      "removed; the flag is --offline",
+		// The console's WebSocket is gone: its event stream's URL derives
+		// from --base-url, and nothing selects another.
+		"--ws-url":           "removed; the console's stream URL derives from --base-url",
+		"internal/wschannel": "removed; the console's client is internal/sse",
 		// The Ed25519 signature check has no switch that skips it.
 		retiredSignatureFlag:   "removed; the signature is always checked",
 		retiredSignatureEnv:    "removed; the signature is always checked",

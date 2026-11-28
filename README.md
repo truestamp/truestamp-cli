@@ -337,7 +337,7 @@ Setup:
   truestamp config path|show|init|edit  Inspect, create and edit the config file
 
 Other:
-  truestamp console                     Interactive TUI over an authenticated WebSocket
+  truestamp console                     Interactive TUI over the authenticated event stream
   truestamp schema list|get <name>      Machine-readable registries, including the whole command tree
   truestamp upgrade                     Upgrade the CLI in place (install-method aware)
   truestamp version                     Detailed build and runtime info
@@ -473,7 +473,7 @@ Settings are resolved in this order (later overrides earlier):
 
 `--json` and `-s` / `--silent` are not root flags: every record-rendering command registers the pair itself, so they go after the command name. `TRUESTAMP_JSON` / `TRUESTAMP_SILENT` (default `false`) and the top-level `json` / `silent` config keys set them CLI-wide.
 
-`--base-url` takes an **origin only**: scheme plus host, no path (for example `https://www.truestamp.com`). The API (`/api/json`), keyring (`/.well-known/keyring.json`), console WebSocket (`/console/websocket`) and health (`/health`) URLs are all derived from it, so there is **no `--api-url` and no `--keyring-url`**; passing either is an `unknown flag` error, and the retired `api_url` / `keyring_url` config keys produce a one-time "no longer recognized" warning on stderr. The origin must be `https`, or plain `http` to a loopback host (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `::1`, as for a local dev server), since the API key and OAuth tokens are sent to it; any other `http://` origin, and any other scheme, is refused at start with exit 1.
+`--base-url` takes an **origin only**: scheme plus host, no path (for example `https://www.truestamp.com`). The API (`/api/json`), keyring (`/.well-known/keyring.json`), console event stream (`/api/events`) and health (`/health`) URLs are all derived from it, so there is **no `--api-url` and no `--keyring-url`**; passing either is an `unknown flag` error, and the retired `api_url` / `keyring_url` config keys produce a one-time "no longer recognized" warning on stderr. The origin must be `https`, or plain `http` to a loopback host (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `::1`, as for a local dev server), since the API key and OAuth tokens are sent to it; any other `http://` origin, and any other scheme, is refused at start with exit 1.
 
 `--log-level` takes `debug`, `info`, `warn` or `error`; any other value, from the flag, the environment or the file, is refused at start with exit 1. Any other key in `config.toml` that no setting reads, such as a retired one or a typo, prints `warning: <file>: unknown config key "<key>" has no effect` on stderr (not under `--silent`) and is otherwise ignored.
 

@@ -52,9 +52,9 @@ func TestRefresh_RetriesOnceAfterTokenRateLimit(t *testing.T) {
 	if elapsed := time.Since(start); elapsed < time.Second {
 		t.Errorf("the retry must wait the Retry-After, elapsed only %v", elapsed)
 	}
-	tok, err := azr.BearerToken(context.Background())
+	tok, err := bearerOf(context.Background(), azr)
 	if err != nil || tok != "access-2" {
-		t.Errorf("BearerToken = %q, %v; want the refreshed access-2", tok, err)
+		t.Errorf("bearerOf = %q, %v; want the refreshed access-2", tok, err)
 	}
 	if as.refusalsLeft() != 0 {
 		t.Errorf("the refusal was not consumed")

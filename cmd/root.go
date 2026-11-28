@@ -116,8 +116,8 @@ var rootCmd = &cobra.Command{
 
 		// Resolve the active credential once (explicit API key → OAuth
 		// session → config-file API key → none) and install it as the
-		// process-wide Authorizer that every HTTP call site and the
-		// console WebSocket draw from.
+		// process-wide Authorizer that every HTTP call site, the console's
+		// event stream among them, draws from.
 		auth.SetDefault(auth.Resolve(
 			auth.Credentials{APIKey: cfg.APIKey, APIKeyExplicit: cfg.APIKeyExplicit},
 			auth.NewStore(cfg.BaseURL),

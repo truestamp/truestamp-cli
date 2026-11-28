@@ -95,8 +95,8 @@ func TestRefresh_ASessionNoBackendTookIsReported(t *testing.T) {
 	if err := azr.ForceRefresh(ctx); err != nil {
 		t.Fatalf("ForceRefresh: %v; a lost save must not fail the request", err)
 	}
-	if tok, err := azr.BearerToken(ctx); err != nil || tok != "access-2" {
-		t.Errorf("BearerToken after the refresh = %q, %v; want access-2", tok, err)
+	if tok, err := bearerOf(ctx, azr); err != nil || tok != "access-2" {
+		t.Errorf("bearerOf after the refresh = %q, %v; want access-2", tok, err)
 	}
 	if reported == nil {
 		t.Error("the lost save was not reported to the notifier")

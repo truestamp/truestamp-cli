@@ -14,54 +14,58 @@ task precommit     # full gate (fmt + lint + vuln-check + tests + build)
 
 `task lint` is itself `go vet` + a `gofmt` check (`fmt-check`) + `staticcheck` + `gosec`.
 
-`internal/wschannel/redact_test.go` (plus `internal/redact/redact_test.go`,
-the source-of-truth redactor it relies on) is the security-critical test:
-it asserts that neither the API key nor an OAuth access/refresh token
-leaks into logs OR into errors returned to callers, even when the
-underlying websocket library echoes the upgrade URL verbatim.
+The event stream client is tested against `httptest` servers on loopback
+that write `text/event-stream` (`internal/sse/client_test.go`): the request
+(Bearer header, `tenant` header, one `Console-Session` value per client,
+`streams` parameter), the welcome, the id
+dedupe, reconnect and backoff, the idle timeout and pings, the 401 refresh,
+`auth_failed` (dead session, refused credential, `revoked`),
+`token_expired`, the refresh before expiry, a stream change that loses
+nothing and repeats nothing, a refused change keeping the old stream, and
+the reopen refusals. `internal/sse/parse_test.go` holds the parser's cases
+(multi-line data, comments, ids, CRLF and CR, the BOM, the bounds) and
+`FuzzParse`, whose seeds replay in every run.
 
-Other offline coverage worth knowing about: `chaos_test.go` and
-`testserver_test.go` drive a fake Phoenix server through disconnects,
-`fuzz_codec_test.go` fuzzes the V2 frame decoder, `keepalive_test.go`
-pins `keepAliveDue`, and the console package has renderer, key, form,
-health-check and connection-error tests.
+The console package drives the same kind of server
+(`internal/console/monitor_streams_test.go`, `stream_flows_test.go`): the
+Monitor's catalog subscription and toggles (a toggle made without a watch
+the server refuses), New Item's create over the JSON:API and its watch
+(dropped when the item is deleted), the claims checks before anything is
+sent, a team
+switch and its refusal, the fall back to the default team, and the event
+to message mapping. Its `TestMain` installs a fake API key as the process
+credential, sent only to those loopback servers. The package also has
+renderer, key, form, health-check and connection-error tests.
 
-## Live smoke tests (gated behind the `smoke` build tag)
+Both packages also read the server's own wire, the transcript and refusals
+under `internal/sse/testdata/` that truestamp-v2's
+`TruestampWeb.EventStreamWireFixtureTest` renders and checks
+(`internal/sse/wire_fixture_test.go`, `internal/console/wire_fixture_test.go`;
+see [`sse.md`](sse.md#the-servers-wire-as-fixtures)). The files change only
+by copying them from truestamp-v2's `test/support/fixtures/`.
+
+Run all of them under the no-network guard, `task test-nonet` (or
+`task test-nonet -- go test ./internal/sse/ ./internal/console/...`).
+
+## Live smoke test (gated behind the `smoke` build tag)
 
 ```bash
-WSURL=ws://localhost:4010/console/websocket \
+EVENTSURL=http://localhost:4010/api/events \
 APIKEY=truestamp_... \
-go test -tags=smoke -run TestSmoke ./internal/wschannel -v
+go test -tags=smoke -run TestSmoke ./internal/sse -v
 ```
 
-Every smoke test skips unless both `WSURL` and `APIKEY` are set:
+`TestSmokeStreamStaysOpen` skips unless both `EVENTSURL` and `APIKEY` are
+set. It opens the stream, reopens it for the welcome's whole catalog, and
+checks that it stays open past two of the server's pings. No agent runs it
+unless the user asks for that run, and then only against the server the
+user names.
 
-- `TestSmokeConsoleLobby`: connect + subscribe + ping + subscriptions.
-- `TestSmokeClockTopic`: confirms `console:clock` ticks arrive (two
-  ticks within about 3 seconds).
-- `TestSmokeItemsCreate`: `items.create` with auto-watch, then waits
-  briefly for at least one `item.*` push.
-- `TestSmokeLiveBlock`: subscribes to `blocks` and waits for a real
-  cron-emitted block, validating the full PubSub to channel to wire
-  path with live data.
+## Testing by hand with `curl`
 
-`TestSmokeReconnect` additionally requires `RECONNECT=1` and a manual
-server restart during the test window:
+The stream is plain HTTP, so `curl -N` follows it:
 
 ```bash
-RECONNECT=1 WSURL=... APIKEY=... go test -tags=smoke -run TestSmokeReconnect ./internal/wschannel -v -count=1 -timeout=120s &
-# In another shell, restart the running Truestamp server.
+curl -N -H "Authorization: Bearer $TRUESTAMP_API_KEY" -H 'Accept: text/event-stream' \
+  'http://localhost:4010/api/events?streams=blocks,beacons'
 ```
-
-The test counts pre- and post-reconnect ticks on `console:clock` to
-prove the client reconnected, rejoined all topics, and is receiving
-pushes from the new server process, without dropping or hanging.
-
-## Hand-rolled testing with `websocat`
-
-The wire protocol is hand-writable. The truestamp-v2 knowledge base
-concept [`kb/internal/console-wiring.md`](https://github.com/truestamp/truestamp-v2/blob/main/kb/internal/console-wiring.md)
-carries a step-by-step `websocat` recipe that doesn't involve this CLI
-at all. That is the canonical way to debug protocol-layer issues
-without the Bubble Tea event loop in the way.
-
