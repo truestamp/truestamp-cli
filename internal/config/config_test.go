@@ -64,8 +64,8 @@ func TestLoad_DefaultsOnly(t *testing.T) {
 	if cfg.KeyringURL != "https://www.truestamp.com/.well-known/keyring.json" {
 		t.Errorf("computed keyring_url: got %q", cfg.KeyringURL)
 	}
-	if cfg.WebSocketURL != "wss://www.truestamp.com/console/websocket" {
-		t.Errorf("computed websocket_url: got %q", cfg.WebSocketURL)
+	if cfg.EventsURL != "https://www.truestamp.com/api/events" {
+		t.Errorf("computed events_url: got %q", cfg.EventsURL)
 	}
 	if cfg.HealthURL != "https://www.truestamp.com/health" {
 		t.Errorf("computed health_url: got %q", cfg.HealthURL)
@@ -153,8 +153,7 @@ func TestLoad_FlagOverridesEnv(t *testing.T) {
 }
 
 // TestLoad_ComposesAllServiceURLs checks that BaseURL drives every
-// derived URL, JSON API, keyring, console WebSocket (with scheme
-// swap), and health, and that paths/queries on the configured base
+// derived URL, JSON API, keyring, console event stream, and health, and that paths/queries on the configured base
 // are normalised away so composition is deterministic.
 func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 	cases := []struct {
@@ -162,7 +161,7 @@ func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 		base           string
 		wantAPI        string
 		wantKeyring    string
-		wantWebSocket  string
+		wantEvents     string
 		wantHealth     string
 		wantNormalised string // BaseURL after Load (path stripped)
 	}{
@@ -171,7 +170,7 @@ func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 			base:           "https://www.truestamp.com",
 			wantAPI:        "https://www.truestamp.com/api/json",
 			wantKeyring:    "https://www.truestamp.com/.well-known/keyring.json",
-			wantWebSocket:  "wss://www.truestamp.com/console/websocket",
+			wantEvents:     "https://www.truestamp.com/api/events",
 			wantHealth:     "https://www.truestamp.com/health",
 			wantNormalised: "https://www.truestamp.com",
 		},
@@ -180,7 +179,7 @@ func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 			base:           "http://localhost:4010",
 			wantAPI:        "http://localhost:4010/api/json",
 			wantKeyring:    "http://localhost:4010/.well-known/keyring.json",
-			wantWebSocket:  "ws://localhost:4010/console/websocket",
+			wantEvents:     "http://localhost:4010/api/events",
 			wantHealth:     "http://localhost:4010/health",
 			wantNormalised: "http://localhost:4010",
 		},
@@ -189,7 +188,7 @@ func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 			base:           "https://alt.example.com/whatever?x=1",
 			wantAPI:        "https://alt.example.com/api/json",
 			wantKeyring:    "https://alt.example.com/.well-known/keyring.json",
-			wantWebSocket:  "wss://alt.example.com/console/websocket",
+			wantEvents:     "https://alt.example.com/api/events",
 			wantHealth:     "https://alt.example.com/health",
 			wantNormalised: "https://alt.example.com",
 		},
@@ -212,8 +211,8 @@ func TestLoad_ComposesAllServiceURLs(t *testing.T) {
 			if cfg.KeyringURL != tc.wantKeyring {
 				t.Errorf("KeyringURL: got %q, want %q", cfg.KeyringURL, tc.wantKeyring)
 			}
-			if cfg.WebSocketURL != tc.wantWebSocket {
-				t.Errorf("WebSocketURL: got %q, want %q", cfg.WebSocketURL, tc.wantWebSocket)
+			if cfg.EventsURL != tc.wantEvents {
+				t.Errorf("EventsURL: got %q, want %q", cfg.EventsURL, tc.wantEvents)
 			}
 			if cfg.HealthURL != tc.wantHealth {
 				t.Errorf("HealthURL: got %q, want %q", cfg.HealthURL, tc.wantHealth)
@@ -408,7 +407,7 @@ func TestToTOML_IncludesAllSections(t *testing.T) {
 	// Computed URL fields should NOT leak into rendered TOML, copying
 	// the output back to a config file would otherwise hardcode stale
 	// derived URLs that base_url no longer drives.
-	for _, leak := range []string{`api_url`, `keyring_url`, `health_url`, `websocket_url`} {
+	for _, leak := range []string{`api_url`, `keyring_url`, `health_url`, `events_url`} {
 		if strings.Contains(out, leak+" =") {
 			t.Errorf("ToTOML leaked computed field %q:\n%s", leak, out)
 		}
@@ -972,7 +971,7 @@ func TestLoad_UnknownEnvVarIsNotReported(t *testing.T) {
 
 // --- base_url scheme and host --------------------------------------------
 
-// The API key, OAuth tokens and the console WebSocket all go to base_url,
+// The API key, OAuth tokens and the console event stream all go to base_url,
 // so it must be https, or plain http to a loopback host only: localhost, a
 // name under .localhost, or a loopback address (127.0.0.0/8, ::1). Plain
 // http to any other host is refused with the cleartext message, and any
@@ -1010,29 +1009,6 @@ func TestLoad_BaseURLScheme(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "none.toml"), nil); err == nil ||
 		!strings.Contains(err.Error(), "uses http:// to a non-loopback host") {
 		t.Errorf("TRUESTAMP_BASE_URL http://example.com: %v, want the cleartext refusal", err)
-	}
-}
-
-// A WebSocket URL given in base_url's place (console --ws-url) is held to
-// its rule: wss://, or ws:// to a loopback host only, and no other scheme.
-// Mutants killed: ws:// accepted to any host; the loopback exception
-// dropped; any scheme accepted.
-func TestValidateWebSocketURL(t *testing.T) {
-	for _, ok := range []string{"wss://www.truestamp.com/console/websocket", "ws://localhost:4000/console/websocket",
-		"ws://app.localhost/x", "ws://127.0.0.1:4000/x", "ws://[::1]:4000/x"} {
-		if err := ValidateWebSocketURL(ok); err != nil {
-			t.Errorf("%s refused: %v", ok, err)
-		}
-	}
-	for raw, want := range map[string]string{
-		"ws://example.com/x":    "uses ws:// to a non-loopback host",
-		"ws://10.0.0.5:4000/x":  "uses ws:// to a non-loopback host",
-		"https://example.com/x": "scheme must be wss (or ws for a loopback host)",
-		"wss:///x":              "must include scheme and host",
-	} {
-		if err := ValidateWebSocketURL(raw); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %q", raw, err, want)
-		}
 	}
 }
 

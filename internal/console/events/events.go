@@ -122,7 +122,7 @@ func Project(now time.Time, p Push) Row {
 func Outage(at time.Time, since time.Time, closing bool) Row {
 	dur := at.Sub(since).Round(time.Second)
 	kind := "server.down"
-	message := "The CLI lost its WebSocket connection to the Truestamp server."
+	message := "The CLI lost its event stream from the Truestamp server."
 	if closing {
 		kind = "server.up"
 		message = "The CLI reconnected to the Truestamp server."

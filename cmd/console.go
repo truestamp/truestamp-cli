@@ -22,7 +22,7 @@ import (
 var consoleCmd = &cobra.Command{
 	Use:   "console",
 	Short: "Open the interactive Truestamp console (TUI)",
-	Long: `Open an authenticated WebSocket console with multiple panes:
+	Long: `Open an authenticated live console with multiple panes:
 
   • Monitor     live waterfall of block, commitment, and entropy events
                 (subscribe/unsubscribe to streams on demand)
@@ -32,11 +32,12 @@ var consoleCmd = &cobra.Command{
 
 Authentication uses your active Truestamp session, an OAuth sign-in (run
 'truestamp auth login') or, for headless/CI use, an API key via
-TRUESTAMP_API_KEY. The wire protocol is Phoenix Channels' V2 JSON-array
-format and is hand-writable from websocat for scripting.
+TRUESTAMP_API_KEY. Live events arrive on one event stream from the server
+given by --base-url; creating an item or a team goes over the same API
+every other command uses.
 
-Transport diagnostics (read EOFs, dial-attempt failures during reconnect,
-frame decode errors) are written to the same JSON log file every other
+Transport diagnostics (stream ends, reopen attempts during an outage,
+refusals) are written to the same JSON log file every other
 truestamp subcommand uses. The path is shown on the Connection pane and
 honors the --log-file / --log-level persistent flags.`,
 	Args: cobra.NoArgs,
@@ -44,8 +45,6 @@ honors the --log-file / --log-level persistent flags.`,
 }
 
 func init() {
-	f := consoleCmd.Flags()
-	f.String("ws-url", "", "WebSocket URL override, wss:// or ws:// to a loopback host (default derived from --base-url)")
 	consoleCmd.GroupID = groupOther
 	rootCmd.AddCommand(consoleCmd)
 }
@@ -53,18 +52,6 @@ func init() {
 func runConsole(cmd *cobra.Command, _ []string) error {
 	if !authConfigured() {
 		return fmt.Errorf("not authenticated, run `truestamp auth login` (or set TRUESTAMP_API_KEY)")
-	}
-
-	// Resolve the WebSocket URL. Default comes from base_url via Config;
-	// --ws-url stays as an explicit per-invocation escape hatch for
-	// debugging or pointing at a non-standard WS path.
-	// An override is held to base_url's rule, since the credential rides
-	// on it.
-	wsURL, _ := cmd.Flags().GetString("ws-url")
-	if wsURL == "" {
-		wsURL = appConfig.WebSocketURL
-	} else if err := config.ValidateWebSocketURL(wsURL); err != nil {
-		return fmt.Errorf("--ws-url: %w", err)
 	}
 
 	// First-run team picker, only when stdin is a TTY and no team
@@ -93,11 +80,11 @@ func runConsole(cmd *cobra.Command, _ []string) error {
 	// (logging.Options.Component = cmd.Name()). The console subcommand
 	// just consumes the result.
 	appLogger.Info("console session start",
-		"ws_url", wsURL,
+		"events_url", appConfig.EventsURL,
 		"log_path", appLogPath,
 		"version", cmd.Root().Version)
 
-	// The console refreshes its session in-band, and stderr written while
+	// The console refreshes its session while it runs, and stderr written while
 	// its full-screen view is up would garble it. So a lost session save
 	// is logged at once and said on stderr only after the view closes.
 	var (
@@ -111,7 +98,7 @@ func runConsole(cmd *cobra.Command, _ []string) error {
 		lostSaveMu.Unlock()
 	})
 	runErr := console.Run(cmd.Context(), console.Options{
-		WSURL:          wsURL,
+		EventsURL:      appConfig.EventsURL,
 		Authorizer:     auth.Default(),
 		APIURL:         appConfig.APIURL,
 		ActiveTeamID:   activeTeamID,

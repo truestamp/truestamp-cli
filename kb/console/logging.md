@@ -43,20 +43,20 @@ compression, and 10 to 15 MB after.
 
 ## What gets logged
 
-Routed through `logging` from `wschannel.Client` and the panes:
+Routed through `logging` from `sse.Client` and the panes:
 
-- `info`: session start (with `ws_url`, `log_path`, `version`),
-  `console connected`, successful reconnects (with `downtime`,
-  `attempts`), in-band OAuth token refreshes.
-- `info`: `reconnect dial failed` for each individual backoff
-  attempt during an outage, and `ws read failed` when a socket ends.
-  Both are routine during a reconnect cycle.
-- `warn`: `ws write failed`, `frame decode failed`, `dropped push
-  (consumer slow)`, `dropped rejoin notice`, `reconnect rejoin
-  failed`, `fatal auth error; stopping reconnect`, `subscribe replay
-  after reconnect failed`, `auto-subscribe-all failed`, `clock topic
-  join failed`, `console connect failed`, `oauth session dead;
-  reconnect stopped`, and the `in-band refresh: …` failure family.
+- `info`: session start (with `events_url`, `log_path`, `version`),
+  `console connected`, `event stream opened` (with the stream count and
+  the tenant), `event stream ended`, `event stream reopen failed` for each
+  backoff attempt during an outage, successful reconnects (with
+  `downtime`, `attempts`), and a stream reopened with a refreshed access
+  token. These are routine during a reconnect cycle.
+- `warn`: `dropped event (consumer slow)`, `event stream refused;
+  reconnect stopped`, `event stream credential refused; reconnect
+  stopped`, `access token refresh before expiry failed`, `reopening the
+  event stream with the refreshed token failed`, `changing the stream set
+  failed`, `console connect failed`, and `credential refused; reconnect
+  stopped`.
 
 Nothing in the console path emits at `debug` today, so
 `--log-level debug` only widens what other subcommands and

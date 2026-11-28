@@ -488,7 +488,7 @@ func TestCLI_ItemsCreate_HashFlagsRefusedWithHashedFile(t *testing.T) {
 // than 1,024 octets, which the service's request reader refuses whatever
 // its value, is refused before sending, from a claims file, from stdin and
 // from --metadata, and one of exactly 1,024 octets is sent as written.
-// Mutants killed: checkNumberLengths not called (the claims are sent), and
+// Mutants killed: items.CheckNumberLengths not called (the claims are sent), and
 // the limit compared with >= (the 1,024-octet number is refused).
 func TestCLI_ItemsCreate_LongNumberRefusedLocally(t *testing.T) {
 	over := `{"name":"Doc","metadata":{"n":1.` + strings.Repeat("0", 1023) + `}}`

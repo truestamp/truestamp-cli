@@ -5,9 +5,9 @@
 // Truestamp-specific secrets out of strings before they reach disk,
 // stderr, error chains, or anywhere else an attacker could read them.
 //
-// The CLI's slog handler ([internal/logging.RedactingHandler]) and
-// [internal/wschannel].Client both flow every observable string through
-// [String] so a future contributor can't accidentally leak a key by
+// The CLI's slog handler ([internal/logging.RedactingHandler]) flows every
+// observable string through [String], and the JSON:API client runs a raw
+// error body through it, so a future contributor can't accidentally leak a key by
 // adding a `slog.String("url", urlWithKey)` call. Treat that handler as
 // a safety net, not as license, call sites should still avoid putting
 // secrets in attributes.
@@ -22,9 +22,8 @@ import "regexp"
 const REDACTED = "REDACTED"
 
 var (
-	// apiKeyRe matches the `api_key=…` query-string fragment that
-	// websocket.Dial errors echo verbatim from the upgrade URL, and
-	// that any future logger of HTTP request URLs would also surface.
+	// apiKeyRe matches an `api_key=…` query-string fragment, which a
+	// logger of request URLs or an echoed request could surface.
 	// Stops at the next URL delimiter, quote, or whitespace so adjacent
 	// query params (`&vsn=2.0.0`) survive.
 	apiKeyRe = regexp.MustCompile(`api_key=[^&"\s]*`)
@@ -75,21 +74,3 @@ func Error(err error) string {
 	}
 	return String(err.Error())
 }
-
-// WrapError returns an error whose Error() string is redacted but which
-// still unwraps to err, so errors.Is / errors.As keep working through it.
-// Use this (instead of fmt.Errorf with %s + Error) when an error must be
-// both redacted for display AND remain classifiable by the caller, e.g.
-// a token error that has to stay errors.Is(ErrSessionExpired) for the
-// WebSocket's fatal-session detection while never leaking token bytes.
-func WrapError(err error) error {
-	if err == nil {
-		return nil
-	}
-	return wrappedError{err: err}
-}
-
-type wrappedError struct{ err error }
-
-func (w wrappedError) Error() string { return String(w.err.Error()) }
-func (w wrappedError) Unwrap() error { return w.err }

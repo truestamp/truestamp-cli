@@ -97,7 +97,7 @@ Requires authentication: run 'truestamp auth login', or set TRUESTAMP_API_KEY / 
 			cmd.Help()
 			return nil
 		}
-		if err := checkNumberLengths(claimsText); err != nil {
+		if err := items.CheckNumberLengths(claimsText); err != nil {
 			return err
 		}
 
@@ -273,21 +273,6 @@ func refuseHashFlags(cmd *cobra.Command) error {
 	}
 	return fmt.Errorf("%s cannot be combined with a hashed file (a file argument, --file or --file-stdin): the file supplies the hash and its hash_type, sha256",
 		strings.Join(given, ", "))
-}
-
-// checkNumberLengths refuses claims holding a number literal longer than
-// items.MaxNumberOctets, before anything is sent. That is a limit of the
-// service's request reader on what a request may carry, not a rule about
-// the value: the service refuses the whole request with a bare 400.
-func checkNumberLengths(claims []byte) error {
-	offset, length, found := items.LongNumber(claims)
-	if !found {
-		return nil
-	}
-	return fmt.Errorf("the claims hold a number of %d characters at octet %d: the Truestamp service reads no request "+
-		"holding a number longer than %d characters (its request reader, TruestampWeb.RequestJSON, holds every body "+
-		"to JSONNumbers.max_octets), a limit on what can be sent, not a rule about the value; send it as a string",
-		length, offset, items.MaxNumberOctets)
 }
 
 // claimsMember is one member of claims built from flags: its name and its

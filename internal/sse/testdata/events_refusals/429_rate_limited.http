@@ -1,0 +1,5 @@
+HTTP/1.1 429 Too Many Requests
+content-type: application/vnd.api+json
+retry-after: 1
+
+{"errors":[{"code":"rate_limited","detail":"API rate limit exceeded. Slow down and retry shortly.","id":"00000000-0000-7000-8000-000000000000","meta":{"limit":100000000,"retry_after_ms":1000},"status":"429","title":"Too Many Requests"}],"jsonapi":{"version":"1.0"}}

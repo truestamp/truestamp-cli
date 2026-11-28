@@ -5,7 +5,10 @@ package console
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,9 +17,10 @@ import (
 	lipgloss "charm.land/lipgloss/v2"
 	ltable "charm.land/lipgloss/v2/table"
 	"github.com/truestamp/truestamp-cli/internal/config"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 	"github.com/truestamp/truestamp-cli/internal/teams"
 	"github.com/truestamp/truestamp-cli/internal/ui"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
 )
 
 // init wires the on-disk persistence helper. Test packages can
@@ -35,37 +39,21 @@ const (
 	teamPaneError
 )
 
-// teamSwitcher is the small slice of wschannel.Client the pane needs.
-// Defined as an interface so unit tests can inject a stub without
-// spinning up a real WebSocket.
-type teamSwitcher interface {
-	SwitchTeam(ctx context.Context, teamID string) (*wschannel.SwitchTeamReply, error)
-}
-
 // teamModel renders the membership list and the currently-active
-// team card, and dispatches scope.switch_team over the live
-// WebSocket on `enter`. Persists the new active team to config.toml on
-// successful switches.
+// team card. `enter` switches the console to the cursor's team: it opens
+// the event stream for that team (the tenant header), which replaces the
+// current one once its welcome arrives, and persists the new active team
+// to config.toml when it does.
 //
-// Active vs preferred team (both live on the shared activeScope the
-// pane reads through m.scope; see scope.go):
-//
-//   - scope.TeamID is the team the WebSocket scope is currently
-//     bound to. Sourced from the welcome envelope at session start
-//     and from scope.switch_team replies thereafter. This is the
-//     value rendered in the "Active team" card and marked with ★ in
-//     the membership table, it tracks server reality.
-//
-//   - scope.PreferredID is the team id stored in the user's config.toml
-//     at console launch. On welcome, if it differs from
-//     welcome.scope.team_id, the root model automatically fires
-//     scope.switch_team to align the server scope to the user's
-//     preference. So a user whose config says "Engineering" doesn't
-//     have to manually switch every time they open the console, the
-//     console catches up to where they left off.
+// The active team lives on the shared activeScope the pane reads through
+// m.scope (see scope.go): scope.TeamID is the team the event stream is
+// open for, from the stream's welcome. It is the value rendered in the
+// "Active team" card and marked with ★ in the membership table, so it
+// tracks server reality. The stream opens for the configured team at
+// launch, so the console starts where the user left off.
 type teamModel struct {
 	apiURL string
-	client teamSwitcher
+	client streamUpdater
 
 	// scope points at the root model's activeScope so the pane
 	// always renders against the canonical state, no local copies
@@ -91,7 +79,7 @@ type teamModel struct {
 	create *teamCreateModel
 }
 
-func newTeamModel(apiURL string, scope *activeScope, client teamSwitcher) *teamModel {
+func newTeamModel(apiURL string, scope *activeScope, client streamUpdater) *teamModel {
 	return &teamModel{
 		apiURL: apiURL,
 		scope:  scope,
@@ -102,8 +90,7 @@ func newTeamModel(apiURL string, scope *activeScope, client teamSwitcher) *teamM
 
 // fetchActiveDetailsCmd loads the active team's name + role for the
 // shared scope state. Used by the root model after a welcome arrives
-// (when no scope.switch_team was needed) and by the Teams pane on
-// `r` refresh. The resulting teamAccessMsg flows through the root
+// and by the Teams pane on `r` refresh. The resulting teamAccessMsg flows through the root
 // Update, which mutates m.scope; this pane just reads from it.
 func (m *teamModel) fetchActiveDetailsCmd(teamID string) tea.Cmd {
 	if teamID == "" {
@@ -129,9 +116,8 @@ func (m *teamModel) fetchActiveDetailsCmd(teamID string) tea.Cmd {
 	}
 }
 
-// fetchMembershipsCmd is the tea.Cmd run on init / refresh. The
-// underlying call is HTTP-only, so callers don't need to thread the
-// WS client into it. Errors flow back through teamMembershipsMsg.
+// fetchMembershipsCmd is the tea.Cmd run on init / refresh, over the
+// JSON:API. Errors flow back through teamMembershipsMsg.
 func (m *teamModel) fetchMembershipsCmd() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -212,15 +198,9 @@ func (m *teamModel) Update(msg tea.Msg) (*teamModel, tea.Cmd) {
 		return m, nil
 
 	case teamSwitchedMsg:
-		// Silent switches (the auto-alignment fired by
-		// applyWelcomeToScope) suppress the in-pane notice, we
-		// don't want a "Switched to X" line to appear and then
-		// disappear on the user's first up/down keypress, which
-		// would visibly shift the table. User-initiated switches
-		// (Silent=false) still get the confirmation banner.
-		if !msg.Silent && msg.Reply != nil {
-			m.notice = "Switched to " + msg.Reply.TeamName
-			m.noticeError = false
+		if msg.Notice != "" {
+			m.notice = msg.Notice
+			m.noticeError = msg.NoticeError
 		}
 		// Refresh the membership list so any name updates pulled
 		// in from the new scope are reflected.
@@ -269,7 +249,7 @@ func (m *teamModel) handleKey(msg tea.KeyPressMsg) (*teamModel, tea.Cmd) {
 		m.notice = ""
 		m.state = teamPaneLoading
 		// Refresh: re-pull memberships and re-fetch active team
-		// details. The WS scope itself doesn't change here.
+		// details. The stream's scope itself doesn't change here.
 		return m, tea.Batch(m.fetchMembershipsCmd(), m.fetchActiveDetailsCmd(m.scope.TeamID))
 	case "enter":
 		return m.handleSetActive()
@@ -295,99 +275,111 @@ func (m *teamModel) handleSetActive() (*teamModel, tea.Cmd) {
 	// no confirmation step.
 	m.notice = "Switching to " + teamRowDisplayName(row) + "…"
 	m.noticeError = false
-	return m, m.switchCmd(row.TeamID)
+	return m, m.switchCmd(row)
 }
 
-// switchCmd packages the live-channel scope.switch_team push +
-// `config.SetTeam` persistence into one tea.Cmd. Used for user-
-// initiated switches (the resulting teamSwitchedMsg has Silent=false
-// so the pane shows a confirmation notice).
-func (m *teamModel) switchCmd(targetID string) tea.Cmd {
-	return m.doSwitchCmd(targetID, false)
-}
-
-// silentSwitchCmd is the same as switchCmd but emits a Silent
-// teamSwitchedMsg, used by applyWelcomeToScope to align the
-// server-side default Personal scope to the user's config
-// preference without flashing a "Switched to X" notice on every
-// console launch.
-func (m *teamModel) silentSwitchCmd(targetID string) tea.Cmd {
-	return m.doSwitchCmd(targetID, true)
-}
-
-func (m *teamModel) doSwitchCmd(targetID string, silent bool) tea.Cmd {
-	if m.client == nil {
+// switchCmd opens the event stream for row's team and, once it has
+// opened, persists the team with config.SetTeam (only then: a team the
+// stream is not open for is never written).
+func (m *teamModel) switchCmd(row teamRow) tea.Cmd {
+	client := m.client
+	if client == nil {
 		return func() tea.Msg {
-			return teamSwitchFailedMsg{
-				TeamID:  targetID,
-				Code:    "internal",
-				Message: "no live WebSocket client",
-			}
+			return teamSwitchFailedMsg{TeamID: row.TeamID, Code: "internal", Message: "no event stream client"}
 		}
 	}
-	apiURL := m.apiURL
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), streamChangeTimeout)
 		defer cancel()
-
-		reply, err := m.client.SwitchTeam(ctx, targetID)
+		w, dropped, err := openForTeam(ctx, client, row.TeamID)
 		if err != nil {
-			if cerr, ok := err.(*wschannel.ChannelError); ok {
-				return teamSwitchFailedMsg{
-					TeamID:  targetID,
-					Code:    string(cerr.Code),
-					Message: cerr.Message,
-				}
-			}
-			return teamSwitchFailedMsg{
-				TeamID:  targetID,
-				Code:    "transport",
-				Message: err.Error(),
-			}
+			return switchFailure(row.TeamID, err)
 		}
-
-		// Persist to config on success only, see the plan for the
-		// rationale (don't write a team id we're not actually scoped
-		// to). The config package is imported inside the package
-		// boundary because the team pane lives in internal/console.
-		if perr := persistTeamSelection(targetID); perr != nil {
-			// The switch worked server-side; we just couldn't write
-			// the file. The failure isn't surfaced today, the user
-			// sees the normal success notice (degraded success),
-			// and the next launch reverts to the config-file team,
-			// but the current session's state is already on the new
-			// team.
-			return teamSwitchedMsg{Reply: switchReplyForPersistFail(reply, apiURL, perr), Silent: silent}
-		}
-		return teamSwitchedMsg{Reply: switchReplyFromWire(reply), Silent: silent}
+		// A failed write is a degraded success: the session is on the new
+		// team, and the next launch opens on the config file's team.
+		_ = persistTeamSelection(row.TeamID)
+		return teamSwitchedMsg{Welcome: w, Notice: "Switched to " + teamRowDisplayName(row), WatchesDropped: dropped}
 	}
 }
 
-// switchReplyFromWire converts a wschannel.SwitchTeamReply to the
-// pane-internal teamSwitchReply. Keeps wschannel out of messages.go.
-func switchReplyFromWire(r *wschannel.SwitchTeamReply) *teamSwitchReply {
-	if r == nil {
-		return nil
-	}
-	return &teamSwitchReply{
-		UserID:         r.Scope.UserID,
-		TeamID:         r.Scope.TeamID,
-		Plan:           r.Scope.Plan,
-		TeamName:       r.Team.Name,
-		TeamPersonal:   r.Team.Personal,
-		OwnershipModel: r.Team.OwnershipModel,
-		Role:           r.Role,
-		CatalogStreams: r.Streams.Catalog,
-		ItemStreams:    r.Streams.Items,
+// dropTenantCmd reopens the event stream for the server's default team
+// after the server refused the stream for team lost, as it does once the
+// user is no longer a member. config.toml is left as it is.
+func (m *teamModel) dropTenantCmd(lost string, why error) tea.Cmd {
+	client := m.client
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), streamChangeTimeout)
+		defer cancel()
+		w, dropped, err := openForTeam(ctx, client, "")
+		if err != nil {
+			return connectFailedMsg{Err: err}
+		}
+		return teamSwitchedMsg{
+			Welcome:        w,
+			Notice:         fmt.Sprintf("Team %s refused the console (%s); now on your default team.", lost, why.Error()),
+			NoticeError:    true,
+			WatchesDropped: dropped,
+		}
 	}
 }
 
-// switchReplyForPersistFail returns the same envelope with a notice
-// embedded (we don't have a separate field, so today the persistence
-// failure is silently ignored at the message level, the user sees
-// the success banner unchanged. This is a degraded-success case).
-func switchReplyForPersistFail(r *wschannel.SwitchTeamReply, _ string, _ error) *teamSwitchReply {
-	return switchReplyFromWire(r)
+// openForTeam opens the event stream for team ("" for the server's
+// default), with the current stream set. When the server refuses that set
+// for a reason other than the team, the item watches are dropped and the
+// catalog streams alone asked for: an item of the old team may not be
+// readable in the new one. dropped is that refusal, nil when the watches
+// were kept.
+func openForTeam(ctx context.Context, client streamUpdater, team string) (w Welcome, dropped, err error) {
+	raw, err := client.Update(ctx, func(s sse.Subscription) sse.Subscription {
+		s.Tenant = team
+		return s
+	})
+	var apiErr *jsonapi.APIError
+	if errors.As(err, &apiErr) && apiErr.Header != "tenant" {
+		dropped = err
+		raw, err = client.Update(ctx, func(s sse.Subscription) sse.Subscription {
+			s.Tenant = team
+			s.Streams = slices.DeleteFunc(slices.Clone(s.Streams), isItemWatch)
+			return s
+		})
+	}
+	if err != nil {
+		return Welcome{}, nil, err
+	}
+	w, err = decodeWelcome(raw)
+	if err != nil {
+		return Welcome{}, nil, fmt.Errorf("decode welcome: %w", err)
+	}
+	return w, dropped, nil
+}
+
+// isItemWatch reports whether a stream id is one item's own stream,
+// items.<ref>, rather than a catalog stream such as items.team.
+func isItemWatch(id string) bool {
+	return strings.HasPrefix(id, "items.") && id != "items.team"
+}
+
+// isWatchRefusal reports whether err is the server's refusal of a stream
+// set for one of its item watches (the item was deleted, or can no longer
+// be read): a 403 that names no header, where a refused team names
+// tenant.
+func isWatchRefusal(err error) bool {
+	var apiErr *jsonapi.APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden && apiErr.Header == ""
+}
+
+// switchFailure tells why the stream for team did not open: the server's
+// code and detail for a refusal, or the transport's error.
+func switchFailure(team string, err error) teamSwitchFailedMsg {
+	var apiErr *jsonapi.APIError
+	if errors.As(err, &apiErr) {
+		code := apiErr.Code
+		if code == "" {
+			code = fmt.Sprintf("HTTP %d", apiErr.Status)
+		}
+		return teamSwitchFailedMsg{TeamID: team, Code: code, Message: apiErr.Detail}
+	}
+	return teamSwitchFailedMsg{TeamID: team, Code: "transport", Message: err.Error()}
 }
 
 func teamRowDisplayName(r teamRow) string {

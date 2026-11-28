@@ -2,58 +2,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package console implements the interactive `truestamp console` TUI: a
-// multi-pane Bubble Tea application that holds an authenticated WebSocket
-// connection to the Truestamp backend and lets the user observe live
-// events, create timestamped items, and inspect connection diagnostics.
+// multi-pane Bubble Tea application that follows the Truestamp event
+// stream (internal/sse) and lets the user observe live events, create
+// timestamped items, switch teams, and inspect connection diagnostics.
 package console
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 	"github.com/truestamp/truestamp-cli/internal/teams"
-	"github.com/truestamp/truestamp-cli/internal/wschannel"
 )
 
-// Channel topic identifiers shared between the wschannel client and the
-// pane code. The console multiplexes these on a single WebSocket.
-const (
-	lobbyTopic = "console:lobby"
-	clockTopic = "console:clock"
-)
-
-// pushMsg wraps a server-initiated WebSocket event as a tea.Msg.
+// pushMsg wraps one server stream event as a tea.Msg.
 type pushMsg struct {
-	Topic   string
 	Event   string
-	Payload jsontext.Value
+	Payload []byte
 }
 
-// clockTickMsg is dispatched whenever the server's TimeBroadcaster emits
-// a one-second tick on the `console:clock` topic. Carries the parsed
-// server time for header rendering.
-type clockTickMsg struct {
-	At time.Time
-}
+// clockTickMsg re-renders the header clock once a second.
+type clockTickMsg struct{}
 
-// closedMsg is dispatched when the WebSocket reader loop terminates,
-// either via an explicit Close() or a transport error.
-type closedMsg struct {
-	Err error
-}
+// closedMsg is dispatched once the stream client has been closed.
+type closedMsg struct{}
 
-// rejoinedMsg fires whenever the client successfully re-joins a topic
-// after an automatic reconnect. Carries the welcome envelope so the
-// pane code can resync any in-channel state the server doesn't
-// remember (subscriptions, item watches).
-type rejoinedMsg struct {
-	Topic   string
-	Welcome jsontext.Value
-}
+// rejoinedMsg fires when a stream that ended is open again.
+type rejoinedMsg struct{}
 
-// reconnectingMsg fires before every dial attempt while the session is
+// reconnectingMsg fires before every reopen attempt while the stream is
 // down. Drives the header countdown ("reconnecting in 7s…") and is the
 // trigger for the periodic outage markers in the Monitor pane.
 type reconnectingMsg struct {
@@ -66,26 +44,40 @@ type reconnectingMsg struct {
 // passed since the last outage marker to inject a fresh one.
 type reconnectTickMsg struct{}
 
-// tokenRefreshingMsg fires when the server signalled OAuth access-token
-// expiry and the client is transparently re-dialling with a refreshed
-// token. Informational; the reconnect messages carry the visible status.
+// tokenRefreshingMsg fires when the server ended the stream at the OAuth
+// access token's expiry and the client is refreshing the token before it
+// reopens the stream. Informational; the reconnect messages carry the
+// visible status.
 type tokenRefreshingMsg struct{}
 
-// authFailedMsg fires when the OAuth session is permanently dead (refresh
-// token expired/revoked) and the client has stopped reconnecting. The user
-// must re-authenticate.
+// authFailedMsg fires when the credential can no longer open a stream (a
+// dead OAuth session, a refused or revoked credential) and the client has
+// stopped reopening it. The user must re-authenticate.
 type authFailedMsg struct {
 	Reason string
 }
 
-// welcomeMsg is dispatched after a successful Connect, it carries the
-// initial welcome envelope from the server (scope summary, stream catalog,
-// server build info).
+// refusedMsg fires when the server refused to reopen the stream for a
+// reason waiting will not change, and the client stopped trying.
+type refusedMsg struct {
+	Err error
+}
+
+// watchesDroppedMsg fires once the stream is open again without its item
+// watches, after the server refused to reopen it with them. Why is that
+// refusal.
+type watchesDroppedMsg struct {
+	Welcome Welcome
+	Why     error
+}
+
+// welcomeMsg is dispatched after the first stream opened, with its
+// welcome (scope summary, stream catalog, server version).
 type welcomeMsg struct {
 	Welcome Welcome
 }
 
-// connectFailedMsg is dispatched if Connect itself fails.
+// connectFailedMsg is dispatched if the first stream could not be opened.
 type connectFailedMsg struct {
 	Err error
 }
@@ -128,24 +120,20 @@ type teamAccessMsg struct {
 	Err      error
 }
 
-// teamSwitchedMsg fires after a successful `scope.switch_team` channel
-// push. Carries the new welcome-shaped reply so the root model can
-// update m.welcome and propagate the new context to every dependent
-// pane in one place.
-//
-// Silent suppresses the in-pane "Switched to X" notice. Set when the
-// switch was an automatic alignment fired by applyWelcomeToScope to
-// reconcile the server-side default scope (always Personal at WS
-// connect time) with the user's persisted config preference, that
-// reconciliation is supposed to be invisible. User-initiated
-// switches (enter on a row) leave Silent false so the user gets the
-// confirmation feedback.
+// teamSwitchedMsg fires once a stream opened for another team: the
+// Teams pane's switch, or the fall back to the default team when the
+// configured one was refused. Welcome is the new stream's; Notice, when
+// set, is the pane's one-line status for it. WatchesDropped, when set, is
+// the server's refusal of the item watches, which the new stream opened
+// without.
 type teamSwitchedMsg struct {
-	Reply  *teamSwitchReply
-	Silent bool
+	Welcome        Welcome
+	Notice         string
+	NoticeError    bool
+	WatchesDropped error
 }
 
-// teamSwitchFailedMsg fires when the channel push returned an error.
+// teamSwitchFailedMsg fires when the server refused a stream for a team.
 // The pane renders the error code + message in red without persisting
 // the change to config.
 type teamSwitchFailedMsg struct {
@@ -172,26 +160,12 @@ type teamRow struct {
 	Personal bool
 }
 
-// teamSwitchReply mirrors the wschannel.SwitchTeamReply struct without
-// importing it into messages.go (which would create an import cycle in
-// some test layouts). The pane code converts at the boundary.
-type teamSwitchReply struct {
-	UserID         string
-	TeamID         string
-	Plan           string
-	TeamName       string
-	TeamPersonal   bool
-	OwnershipModel string
-	Role           string
-	CatalogStreams []string
-	ItemStreams    []string
-}
-
-// Welcome is the parsed shape of the join reply for `console:lobby`.
+// Welcome is the event stream's first event: the scope the stream was
+// opened for, the stream catalog of that scope, and the server's version.
 type Welcome struct {
-	Scope   ScopeSummary `json:"scope"`
-	Streams []StreamMeta `json:"streams"`
-	Server  ServerInfo   `json:"server"`
+	Scope         ScopeSummary `json:"scope"`
+	Streams       []StreamMeta `json:"streams"`
+	ServerVersion string       `json:"server_version"`
 }
 
 // ScopeSummary mirrors the `scope` map in the welcome envelope.
@@ -208,68 +182,51 @@ type StreamMeta struct {
 	Title string `json:"title"`
 }
 
-// ServerInfo holds the server build metadata included in the welcome.
-type ServerInfo struct {
-	Version string `json:"version"`
+// decodeWelcome reads a welcome's data.
+func decodeWelcome(raw []byte) (Welcome, error) {
+	var w Welcome
+	err := json.Unmarshal(raw, &w)
+	return w, err
 }
 
-// waitForPush is the bridge from the WS reader goroutine to the Tea
-// Update loop: each call yields one tea.Msg per server push, and
-// returning the next call from Update forms an unbounded queue.
-//
-// When the channel is closed (clean shutdown or transport error), this
-// emits closedMsg so the UI can mark the connection lost.
-func waitForPush(client *wschannel.Client) tea.Cmd {
+// waitForPush is the bridge from the stream client to the Tea Update
+// loop: each call yields one tea.Msg per event, and returning the next
+// call from Update forms an unbounded queue. Once the client is closed it
+// yields closedMsg.
+func waitForPush(client *sse.Client) tea.Cmd {
 	return func() tea.Msg {
-		p, ok := <-client.Pushes()
-		if !ok {
+		select {
+		case <-client.Done():
 			return closedMsg{}
+		case ev := <-client.Events():
+			return eventMsg(ev)
 		}
-
-		// Server-time ticks parse into a typed message so the root
-		// model doesn't have to redo JSON decode for every header
-		// render.
-		if p.Topic == clockTopic && p.Event == "tick" {
-			var t struct {
-				At string `json:"at"`
-			}
-			if err := json.Unmarshal(p.Payload, &t); err == nil {
-				if at, terr := time.Parse(time.RFC3339Nano, t.At); terr == nil {
-					return clockTickMsg{At: at}
-				}
-			}
-		}
-
-		// Synthetic event that fires after each successful rejoin
-		// on reconnect, the pane code uses it to replay any
-		// in-channel subscriptions the server has forgotten.
-		if p.Event == wschannel.ReconnectedEvent {
-			return rejoinedMsg{Topic: p.Topic, Welcome: p.Payload}
-		}
-
-		if p.Event == wschannel.ReconnectingEvent {
-			var s struct {
-				Attempt       int    `json:"attempt"`
-				NextAttemptAt string `json:"next_attempt_at"`
-			}
-			if err := json.Unmarshal(p.Payload, &s); err == nil {
-				at, _ := time.Parse(time.RFC3339Nano, s.NextAttemptAt)
-				return reconnectingMsg{Attempt: s.Attempt, NextAttemptAt: at}
-			}
-		}
-
-		// OAuth token lifecycle events from the transport.
-		if p.Event == wschannel.TokenRefreshEvent {
-			return tokenRefreshingMsg{}
-		}
-		if p.Event == wschannel.AuthFailedEvent {
-			var s struct {
-				Reason string `json:"reason"`
-			}
-			_ = json.Unmarshal(p.Payload, &s)
-			return authFailedMsg{Reason: s.Reason}
-		}
-
-		return pushMsg{Topic: p.Topic, Event: p.Event, Payload: p.Payload}
 	}
+}
+
+// eventMsg turns one client event into the message the model handles.
+func eventMsg(ev sse.Event) tea.Msg {
+	switch ev.Name {
+	case sse.ReconnectedEvent:
+		return rejoinedMsg{}
+	case sse.ReconnectingEvent:
+		var s struct {
+			Attempt       int    `json:"attempt"`
+			NextAttemptAt string `json:"next_attempt_at"`
+		}
+		_ = json.Unmarshal(ev.Data, &s)
+		at, _ := time.Parse(time.RFC3339Nano, s.NextAttemptAt)
+		return reconnectingMsg{Attempt: s.Attempt, NextAttemptAt: at}
+	case sse.TokenRefreshEvent:
+		return tokenRefreshingMsg{}
+	case sse.AuthFailedEvent:
+		var s struct {
+			Reason string `json:"reason"`
+		}
+		_ = json.Unmarshal(ev.Data, &s)
+		return authFailedMsg{Reason: s.Reason}
+	case sse.RefusedEvent:
+		return refusedMsg{Err: ev.Err}
+	}
+	return pushMsg{Event: ev.Name, Payload: ev.Data}
 }

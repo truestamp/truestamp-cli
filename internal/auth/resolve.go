@@ -61,10 +61,6 @@ func (a apiKeyAuthorizer) Authorize(_ context.Context, req *http.Request) error 
 	return nil
 }
 
-func (a apiKeyAuthorizer) BearerToken(context.Context) (string, error) {
-	return a.key, nil
-}
-
 // ForceRefresh is a no-op: an API key is long-lived and not refreshable.
 func (a apiKeyAuthorizer) ForceRefresh(context.Context) error { return nil }
 
@@ -81,10 +77,6 @@ func (noneAuthorizer) Mode() Mode { return ModeNone }
 // server returns 401 if the resource needs auth.
 func (noneAuthorizer) Authorize(context.Context, *http.Request) error { return nil }
 
-func (noneAuthorizer) BearerToken(context.Context) (string, error) {
-	return "", ErrNoCredentials
-}
-
 // ForceRefresh is a no-op: there is no credential to refresh.
 func (noneAuthorizer) ForceRefresh(context.Context) error { return nil }
 
@@ -97,7 +89,7 @@ func (noneAuthorizer) AccessTokenExpiry() time.Time { return time.Time{} }
 // a valid access token and runs the refresh grant when the token is expired
 // (or when ForceRefresh is called), persisting the rotated refresh token on
 // every refresh. A mutex serializes refreshes so concurrent HTTP commands
-// and the console WebSocket never trigger a refresh storm.
+// and the console's event stream never trigger a refresh storm.
 type oauthAuthorizer struct {
 	conf  *oauth2.Config
 	store Store
@@ -180,14 +172,6 @@ func sameValue(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-func (a *oauthAuthorizer) BearerToken(ctx context.Context) (string, error) {
-	tok, err := a.token(ctx, false)
-	if err != nil {
-		return "", err
-	}
-	return tok.AccessToken, nil
-}
-
 // ForceRefresh runs the refresh grant unconditionally (skipping the cached
 // access token's validity check) so the next request carries a brand-new
 // token even when the local copy still looks valid but the server rejected
@@ -197,9 +181,9 @@ func (a *oauthAuthorizer) ForceRefresh(ctx context.Context) error {
 	return err
 }
 
-// AccessTokenExpiry returns the cached access token's expiry so the console
-// WebSocket can schedule a proactive in-band refresh before the server
-// force-disconnects.
+// AccessTokenExpiry returns the cached access token's expiry so the
+// console's event stream can refresh the token and reopen before the
+// server ends the stream at the expiry.
 func (a *oauthAuthorizer) AccessTokenExpiry() time.Time {
 	a.mu.Lock()
 	defer a.mu.Unlock()

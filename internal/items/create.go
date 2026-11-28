@@ -32,8 +32,10 @@ type CreateItemResponse struct {
 	Tags       []string
 	TeamID     string
 	Name       string
-	Hash       string
-	HashType   string
+	// Description is the claims' description, "" when they carry none.
+	Description string
+	Hash        string
+	HashType    string
 }
 
 // CodeItemCodeUnavailable is the server's code for a submission it could
@@ -230,6 +232,7 @@ func parseResponse(body []byte) (*CreateItemResponse, error) {
 	// Extract hash and hash_type from claims (the user's data hash)
 	if claimsRaw, ok := attrs["claims"]; ok {
 		if claimsMap, ok := claimsRaw.(map[string]any); ok {
+			r.Description = getString(claimsMap, "description")
 			r.Hash = getString(claimsMap, "hash")
 			r.HashType = getString(claimsMap, "hash_type")
 		}

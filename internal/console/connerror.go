@@ -5,12 +5,15 @@ package console
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/truestamp/truestamp-cli/internal/auth"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 )
 
-// connErrorKind classifies common WebSocket connect-time failures so
+// connErrorKind classifies common failures to open the event stream so
 // the UI can render a short, friendly status pill plus a longer
 // explanation with concrete next steps. We keep the categories small
 // and additive, anything that doesn't match falls through to
@@ -29,23 +32,40 @@ const (
 	connErrorServerError
 	connErrorProtocol
 	connErrorDecodeWelcome
+	connErrorRateLimited
 )
 
-// classifyConnError pattern-matches the error chain from
-// wschannel.Connect to a kind. Substring matching against err.Error()
-// is intentional: Go's net package and coder/websocket both expose
-// stable English fragments ("no such host", "connection refused",
-// "i/o timeout", "expected handshake response status code 101 but
-// got NNN") as part of their public contract.
+// classifyConnError maps a failure to open the event stream to a kind.
+// A refusal is the server's *jsonapi.APIError and is classed by its
+// status; a transport failure is classed by the stable English fragments
+// Go's net and crypto/tls packages put in their errors ("no such host",
+// "connection refused", "i/o timeout", "x509:").
 func classifyConnError(err error) connErrorKind {
 	if err == nil {
 		return connErrorUnknown
 	}
-	// A dead or absent OAuth session is an auth failure, not a generic
-	// transport error, route it to the auth kind so the user is told to
-	// re-authenticate rather than to check their network.
-	if errors.Is(err, auth.ErrSessionExpired) || errors.Is(err, auth.ErrNoCredentials) {
+	// A dead OAuth session, or a credential the server refused,
+	// is an auth failure, not a generic transport error: the user is told
+	// to re-authenticate rather than to check their network.
+	if errors.Is(err, auth.ErrSessionExpired) || errors.Is(err, errCredentialRefused) {
 		return connErrorAuth
+	}
+	var apiErr *jsonapi.APIError
+	if errors.As(err, &apiErr) {
+		switch s := apiErr.Status; {
+		case s == http.StatusUnauthorized, s == http.StatusForbidden:
+			return connErrorAuth
+		case s == http.StatusNotFound:
+			return connErrorNotFound
+		case s == http.StatusTooManyRequests:
+			return connErrorRateLimited
+		case s >= 500:
+			return connErrorServerError
+		}
+		return connErrorProtocol
+	}
+	if errors.Is(err, sse.ErrNotEventStream) {
+		return connErrorProtocol
 	}
 	s := err.Error()
 
@@ -53,7 +73,8 @@ func classifyConnError(err error) connErrorKind {
 	switch {
 	case strings.Contains(s, "decode welcome"):
 		return connErrorDecodeWelcome
-	case strings.Contains(s, "parse url"):
+	case strings.Contains(s, "unsupported protocol scheme"),
+		strings.Contains(s, "missing protocol scheme"):
 		return connErrorBadURL
 	case strings.Contains(s, "no such host"):
 		return connErrorDNS
@@ -66,18 +87,6 @@ func classifyConnError(err error) connErrorKind {
 		strings.Contains(s, "x509:"),
 		strings.Contains(s, "certificate"):
 		return connErrorTLS
-	case strings.Contains(s, "got 401"),
-		strings.Contains(s, "got 403"):
-		return connErrorAuth
-	case strings.Contains(s, "got 404"):
-		return connErrorNotFound
-	case strings.Contains(s, "got 500"),
-		strings.Contains(s, "got 502"),
-		strings.Contains(s, "got 503"),
-		strings.Contains(s, "got 504"):
-		return connErrorServerError
-	case strings.Contains(s, "expected handshake response status code 101"):
-		return connErrorProtocol
 	}
 	return connErrorUnknown
 }
@@ -106,6 +115,8 @@ func (k connErrorKind) shortStatus() string {
 		return "unexpected response"
 	case connErrorDecodeWelcome:
 		return "bad welcome reply"
+	case connErrorRateLimited:
+		return "rate limited"
 	}
 	return "connection failed"
 }
@@ -130,18 +141,20 @@ func (k connErrorKind) title() string {
 	case connErrorNotFound:
 		return "The server is reachable but does not expose a console endpoint at this URL."
 	case connErrorServerError:
-		return "The server returned an error response during the upgrade handshake."
+		return "The server returned an error response when the console connected."
 	case connErrorProtocol:
-		return "The server did not complete a WebSocket upgrade."
+		return "The server did not open the console's event stream."
 	case connErrorDecodeWelcome:
 		return "The server connected but sent a welcome reply we could not decode."
+	case connErrorRateLimited:
+		return "The server is limiting how often this account can connect."
 	}
 	return "The console could not connect to the server."
 }
 
 // hints returns one or more short "what to try" lines tailored to the
 // failure mode. They are written for everyday users, no jargon
-// (no "DNS", "TLS handshake", "WebSocket upgrade", "reverse proxy",
+// (no "DNS", "TLS handshake", "WebSocket", "event stream", "reverse proxy",
 // "preview server") and no developer-only commands like `task serve`.
 // Each bullet is a concrete action a non-technical user can take.
 //
@@ -200,8 +213,14 @@ func (k connErrorKind) hints() []string {
 		}
 	case connErrorProtocol:
 		return []string{
-			"Something on the network is blocking the connection, often a work or school firewall, or a VPN.",
+			"Make sure you're running the latest version (run `truestamp upgrade` to update).",
+			"Something on the network may be changing the connection, often a work or school firewall, or a VPN.",
 			"Try the same command on a different network (for example, your home Wi-Fi or phone hotspot) to see if that helps.",
+		}
+	case connErrorRateLimited:
+		return []string{
+			"One account can keep at most five consoles connected at once; close one you are not using.",
+			"Wait a minute, then reopen the console.",
 		}
 	case connErrorDecodeWelcome:
 		return []string{

@@ -36,7 +36,7 @@ var DefaultTOML string
 // Config holds the resolved configuration for the CLI.
 //
 // All Truestamp service URLs derive from a single BaseURL, the JSON
-// API, keyring, console WebSocket, and health endpoint paths are
+// API, keyring, console event stream, and health endpoint paths are
 // fixed by the server and computed from BaseURL during Load. Callers
 // that need a specific URL read the corresponding field directly
 // (cfg.APIURL, cfg.KeyringURL, etc.); they should not be re-derived
@@ -52,10 +52,10 @@ type Config struct {
 	BaseURL string `koanf:"base_url" json:"base_url"`
 
 	// Computed from BaseURL during Load, not user-settable.
-	APIURL       string `koanf:"-" json:"api_url"`
-	KeyringURL   string `koanf:"-" json:"keyring_url"`
-	WebSocketURL string `koanf:"-" json:"websocket_url"`
-	HealthURL    string `koanf:"-" json:"health_url"`
+	APIURL     string `koanf:"-" json:"api_url"`
+	KeyringURL string `koanf:"-" json:"keyring_url"`
+	EventsURL  string `koanf:"-" json:"events_url"`
+	HealthURL  string `koanf:"-" json:"health_url"`
 
 	APIKey string `koanf:"api_key" json:"api_key"`
 	// APIKeyExplicit is true when api_key came from an intentional
@@ -557,10 +557,10 @@ func reachesSetting(key string, merged *koanf.Koanf) bool {
 // the Truestamp Phoenix backend. Callers compose <BaseURL> + path to
 // build a full URL; nothing else in the CLI hardcodes these strings.
 const (
-	truestampAPIPath       = "/api/json"
-	truestampKeyringPath   = "/.well-known/keyring.json"
-	truestampWebSocketPath = "/console/websocket"
-	truestampHealthPath    = "/health"
+	truestampAPIPath     = "/api/json"
+	truestampKeyringPath = "/.well-known/keyring.json"
+	truestampEventsPath  = "/api/events"
+	truestampHealthPath  = "/health"
 )
 
 // composeTruestampURLs derives the per-service URLs from cfg.BaseURL
@@ -579,7 +579,7 @@ func composeTruestampURLs(cfg *Config) error {
 	if u.Scheme == "" || u.Host == "" {
 		return fmt.Errorf("invalid base_url %q: must include scheme and host (e.g. https://www.truestamp.com)", cfg.BaseURL)
 	}
-	// The API key, an OAuth token and the console WebSocket all go to this
+	// The API key, an OAuth token and the console event stream all go to this
 	// origin, so it must be https, or plain http to a loopback host only
 	// (the local dev server and the tests' httptest servers).
 	switch strings.ToLower(u.Scheme) {
@@ -598,7 +598,7 @@ func composeTruestampURLs(cfg *Config) error {
 	cfg.APIURL = origin + truestampAPIPath
 	cfg.KeyringURL = origin + truestampKeyringPath
 	cfg.HealthURL = origin + truestampHealthPath
-	cfg.WebSocketURL = wsScheme(u.Scheme) + "://" + u.Host + truestampWebSocketPath
+	cfg.EventsURL = origin + truestampEventsPath
 	return nil
 }
 
@@ -612,42 +612,6 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(h)
 	return ip != nil && ip.IsLoopback()
-}
-
-// ValidateWebSocketURL applies base_url's rule to a WebSocket URL given
-// in its place (console --ws-url): the API key or OAuth token rides on it,
-// so it must be wss://, or plain ws:// to a loopback host only.
-func ValidateWebSocketURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("invalid WebSocket URL %q: %w", raw, err)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("invalid WebSocket URL %q: must include scheme and host (e.g. wss://www.truestamp.com%s)", raw, truestampWebSocketPath)
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "wss":
-	case "ws":
-		if !isLoopbackHost(u.Hostname()) {
-			return fmt.Errorf("WebSocket URL %q uses ws:// to a non-loopback host; credentials would be sent unencrypted, use wss://", raw)
-		}
-	default:
-		return fmt.Errorf("invalid WebSocket URL %q: scheme must be wss (or ws for a loopback host)", raw)
-	}
-	return nil
-}
-
-// wsScheme maps an http(s) scheme to its WebSocket counterpart.
-// composeTruestampURLs accepts no other scheme, so the fall-through
-// return is never reached from Load.
-func wsScheme(s string) string {
-	switch strings.ToLower(s) {
-	case "http":
-		return "ws"
-	case "https":
-		return "wss"
-	}
-	return s
 }
 
 // warnLegacyURLKeys emits a one-line stderr warning if any of the

@@ -202,7 +202,7 @@ Truly global (persistent) flags, available on every sub-command:
 - `--config <path>` overrides the config file location
 - `--no-upgrade-check` suppresses the passive "new version available" notice
 - `--log-level` / `--log-file` control the shared JSON log file
-- `--base-url` / `--api-key` / `--team` / `--http-timeout` are the network settings. Every service URL (API, keyring, console WebSocket, health) is derived from the single `--base-url` origin; there is no `--api-url` and no `--keyring-url` (both are rejected with `unknown flag`, exit 1). Two exceptions to "available everywhere": `auth login` and `auth logout` each declare their own local `--api-key`, a boolean (interactive key entry on login, removing the stored key on logout) that shadows the persistent string flag on those two commands and is never read as a key.
+- `--base-url` / `--api-key` / `--team` / `--http-timeout` are the network settings. Every service URL (API, keyring, console event stream, health) is derived from the single `--base-url` origin; there is no `--api-url` and no `--keyring-url` (both are rejected with `unknown flag`, exit 1). Two exceptions to "available everywhere": `auth login` and `auth logout` each declare their own local `--api-key`, a boolean (interactive key entry on login, removing the stored key on logout) that shadows the persistent string flag on those two commands and is never read as a key.
 
 `--json` and `--silent` are deliberately *not* persistent flags: a persistent
 flag would appear on `auth login`, `console` and `completion`, which render no
@@ -212,7 +212,7 @@ record and have no such output mode. They are registered per command instead.
 example `https://www.truestamp.com` or `http://localhost:4000`. Any path,
 query or fragment you append is discarded during config load, so pass the bare
 origin and let the CLI compose `/api/json`, `/.well-known/keyring.json`,
-`/console/websocket` and `/health` itself:
+`/api/events` and `/health` itself:
 
 ```sh
 truestamp --base-url 'https://www.truestamp.com/ignored/path?q=1' config show --json \
@@ -529,7 +529,7 @@ command still exits 0. Config File is the file actually in effect, so it
 reflects `--config` when one was supplied.
 
 `--json` shows values the styled table does not, `base_url`,
-`websocket_url`, `health_url` and a `logging` block among them, and nests
+`events_url`, `health_url` and a `logging` block among them, and nests
 `verify`, `hash`, `convert` and `logging` as objects
 (`truestamp config show --json | jq -r .base_url`); `logging` carries the
 level and file and the three rotation keys. It is not a strict superset of
@@ -1446,8 +1446,10 @@ All five sub-commands (`list`, `get`, `current`, `create`, `use`) accept
 
 ## `truestamp console`
 
-Interactive Bubble Tea TUI backed by an authenticated WebSocket to the
-Truestamp server. Four panes share one long-lived connection:
+Interactive Bubble Tea TUI that follows the Truestamp server's event
+stream, one authenticated, push-only HTTP response (`text/event-stream`).
+Four panes share it, and every write goes over the same JSON:API the other
+commands use:
 
 - **Monitor** with toggleable subscriptions to live event streams (blocks
   and their healing, beacons, commitments of entropy observations and your
@@ -1458,12 +1460,12 @@ Truestamp server. Four panes share one long-lived connection:
 - **New Item**, a two-mode form (submission mode, name, description,
   plus hash type and hash in external-hash mode, hidden in
   claims-as-source-of-truth mode, where the description must be at least
-  32 characters) that creates a timestamped item over the same socket and
-  shows its live state transitions (`item.created`, `item.updated`,
+  32 characters) that creates a timestamped item over the JSON:API, by the
+  same code as `truestamp items create`, and shows its live state transitions (`item.created`, `item.updated`,
   `item.committed`) below the card as they arrive.
 - **Teams**, the same membership table `truestamp teams list` renders,
-  with `enter` to switch the active team over the live socket and `c` to
-  open a create-team modal.
+  with `enter` to switch the active team (the event stream is reopened for
+  it) and `c` to open a create-team modal.
 - **Connection** with a scope summary (user, team, role, plan, server
   version, connected-for, active stream count), push counts by event,
   reconnect history, an external-services health table, and the log file
@@ -1471,7 +1473,7 @@ Truestamp server. Four panes share one long-lived connection:
 
 Requires authentication (run `truestamp auth login` first, or set
 `TRUESTAMP_API_KEY`). With no credential configured it refuses to start
-before it opens a socket:
+before it opens a stream:
 
 ```sh
 truestamp console
@@ -1484,7 +1486,7 @@ truestamp console
 truestamp console
 
 # Point at a non-default backend (e.g. local dev)
-truestamp console --ws-url ws://localhost:4000/console/websocket
+truestamp console --base-url http://localhost:4000
 
 # Send the log somewhere other than the default cache dir
 truestamp console --log-file /tmp/truestamp-console.log
@@ -1496,17 +1498,15 @@ truestamp console --log-file /tmp/truestamp-console.log
 truestamp console --log-level debug
 ```
 
-`--ws-url` is the only console-specific flag. `--log-level` and `--log-file`
-are persistent root flags that every subcommand honors; the console consumes
-the logger the root already built, tagged `component=console`. With `--ws-url`
-unset, the WebSocket URL is derived from `--base-url` as
-`ws(s)://<host>/console/websocket` (`http` maps to `ws`, `https` to `wss`),
-the same single origin every other service URL comes from. An override is held
-to `base_url`'s rule, since the credential rides on it: `wss://`, or `ws://` to
-a loopback host only.
+The console has no flags of its own. `--log-level` and `--log-file` are
+persistent root flags that every subcommand honors; the console consumes the
+logger the root already built, tagged `component=console`. The event stream's
+URL is `<base_url>/api/events`, derived from `--base-url` like every other
+service URL, and the credential travels in the `Authorization` header, never in
+the URL.
 
 The TUI needs a controlling terminal. Under CI, or anywhere `/dev/tty` is not
-available, it exits 1 before it dials:
+available, it exits 1 before it connects:
 
 ```text
 bubbletea: error opening TTY: bubbletea: could not open TTY: open /dev/tty: device not configured
@@ -1573,10 +1573,11 @@ left and, on the right, the active team label, a liveness status pill
 footer shows the context-relevant key hints for the active pane.
 
 The Monitor pane's left column shows each stream as `[x] <id>` when
-active, `[ ] <id>` when inactive, and `[~] <id>` while a
-subscribe/unsubscribe is in flight. Toggling with `space` sends the
-request over the WebSocket; the optimistic local state flips
-immediately and the server's reply reconciles any rejection.
+active, `[ ] <id>` when inactive, and `[~] <id>` while a change is in
+flight. Toggling with `space` opens a new event stream for the new set,
+which replaces the old one only once it is open, so no event is lost in
+the change; the optimistic local state flips immediately and rolls back
+if the server refuses the new set.
 
 The waterfall itself is a three-column table: `Time`, `Kind`, `ID`.
 Press `d` to open the detail panel for the selected row and see the
@@ -1612,13 +1613,16 @@ countdown such as `reconnecting in 7s (attempt 4)`, and `server.down`
 markers drop into the waterfall every 10 seconds during the outage so
 you can scroll back later and see exactly when data went missing. On
 reconnect a closing `server.up` marker records the total downtime in
-the `ID` column, every previously active subscription is re-issued
-automatically, and the Connection pane's reconnect counter increments.
+the `ID` column, the stream is reopened for the same streams and team,
+and the Connection pane's reconnect counter increments. Events sent while
+the stream was down are not replayed. An OAuth session is refreshed shortly
+before its access token expires, and the stream reopened with the new token
+before the old one closes, so a long session never sees an outage for it.
 
 ### Logs
 
-Transport diagnostics (read EOFs during a server restart, dial
-attempts during reconnect, frame decode errors) write to a rotated
+Transport diagnostics (a stream ending during a server restart, reopen
+attempts during an outage, refusals) write to a rotated
 JSON-lines log file rather than the UI. It is the same file every
 other subcommand logs to, so filter on `component`:
 
@@ -1630,38 +1634,35 @@ tail -f ~/Library/Caches/truestamp/truestamp.log | jq 'select(.component == "con
 tail -f ~/.cache/truestamp/truestamp.log | jq 'select(.component == "console")'
 ```
 
-A launch, right down to the derived WebSocket URL, is visible in the file
+A launch, right down to the derived event stream URL, is visible in the file
 before the first frame is drawn:
 
 ```sh
 truestamp console --log-file /tmp/truestamp-console.log
 jq -c 'select(.component == "console")' /tmp/truestamp-console.log
 # {"time":"2026-10-27T23:51:38.097996-04:00","level":"INFO","msg":"command_start","component":"console","cmd":"truestamp console","argc":0,"version":"dev","install_method":"unknown"}
-# {"time":"2026-10-27T23:51:38.098204-04:00","level":"INFO","msg":"console session start","component":"console","ws_url":"wss://www.truestamp.com/console/websocket","log_path":"/tmp/truestamp-console.log","version":"dev"}
+# {"time":"2026-10-27T23:51:38.098204-04:00","level":"INFO","msg":"console session start","component":"console","events_url":"https://www.truestamp.com/api/events","log_path":"/tmp/truestamp-console.log","version":"dev"}
 # {"time":"2026-10-27T23:51:38.10205-04:00","level":"ERROR","msg":"command_end","component":"console","duration_ms":4,"exit":1,"err":"bubbletea: error opening TTY: bubbletea: could not open TTY: open /dev/tty: device not configured"}
 ```
 
-(`ws_url` is whatever your `--base-url` derives to, and `version` is the
+(`events_url` is whatever your `--base-url` derives to, and `version` is the
 binary's own, `dev` for a build from source; the run above ended early
 because it had no controlling terminal.)
 
 Defaults: 10 MB rotation, 14-day retention, 5 backups, gzip-compressed.
 The Connection pane shows the live path. **Credentials are redacted**
-before any error or log line touches the file or screen, covering the
-API key, OAuth access and refresh tokens, and the PKCE code and
-verifier, including the `?api_key=` / `?access_token=` query params a
-WebSocket dial error would otherwise echo back verbatim.
+before any log line touches the file, covering the API key, OAuth access
+and refresh tokens, and the PKCE code and verifier; the console's own
+requests never carry one in a URL.
 
-### Hand-rolled testing
+### Architecture
 
-The wire protocol is plain JSON arrays over Phoenix Channels V2 and
-is fully driveable from `websocat`. See
-[kb/console/websocket.md](kb/console/websocket.md) for the
-client-side architecture (auth on the upgrade, heartbeats, ref
-correlation, reconnect, redaction) and the parts of the wire protocol the
-client relies on, and [kb/console/panes.md](kb/console/panes.md) for the
-pane and key-binding reference. The server's full protocol reference
-(commands, events, catalog, limits) is not published.
+See [kb/console/sse.md](kb/console/sse.md) for the client side of the
+event stream (authentication, stream changes, reconnect, the parts of the
+wire format the client relies on) and
+[kb/console/panes.md](kb/console/panes.md) for the pane and key-binding
+reference. The stream is an internal transport of `truestamp console`, not
+a public API, and its server-side reference is not published.
 
 ---
 

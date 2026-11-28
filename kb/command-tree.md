@@ -479,7 +479,7 @@ truestamp
 │   └── config                   path · init · show · edit
 │
 └── Other
-    ├── console                  --ws-url
+    ├── console
     ├── schema                   list · get <name>
     ├── upgrade                  --check [--exit-code] --version <tag> -y/--yes --no-verify
     ├── version                  --json --silent
@@ -630,11 +630,11 @@ with no credential. Say so in its help.
 
 Two things are open and tracked here rather than silently dropped:
 
-- **Console parity.** `internal/console/newitem.go` is a second write surface for `items create`.
-  Both send the claims exactly as given (the pane its claims as one JSON text, `{claims_json,
-  watch}`) and both show the server's `claims_reasons`, `claims_jcs` and `claims_hash`; but the
-  pane has its own field labels, its own claims-only meaningful-content copy, and its own error
-  vocabulary, and nothing requires the two to stay aligned.
+- **Console parity.** `internal/console/newitem.go` creates items through the same code as
+  `items create` (`items.CreateItemCtx` over the JSON:API, after the strict reader and
+  `items.CheckNumberLengths`), so there is one write path; but the pane has its own field labels,
+  its own claims-only meaningful-content copy, and its own error vocabulary, and nothing requires
+  the two to stay aligned.
 - **`console`'s first-run team-persist side effect** writes config on behalf of a TTY user with no
   team configured. `teams use` is the explicit way to do that, so the implicit write should
   either go or be stated.

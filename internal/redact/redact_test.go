@@ -32,8 +32,8 @@ func TestStringAPIKey(t *testing.T) {
 		},
 		{
 			name: "multi-line error chain",
-			in:   "websocket.Dial: bad status\nupgrade URL: wss://x?api_key=hunter2&vsn=2.0.0",
-			want: "websocket.Dial: bad status\nupgrade URL: wss://x?api_key=REDACTED&vsn=2.0.0",
+			in:   "bad status\nrequest URL: https://x?api_key=hunter2&vsn=2.0.0",
+			want: "bad status\nrequest URL: https://x?api_key=REDACTED&vsn=2.0.0",
 		},
 		{
 			name: "no api_key present",

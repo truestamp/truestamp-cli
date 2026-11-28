@@ -57,11 +57,11 @@ type connectionModel struct {
 	// on liveness state.
 	activeStreams int
 
-	// connErr / wsURL populate the "connection error" section that
-	// the pane renders when the initial dial / handshake fails. Both
+	// connErr / streamURL populate the "connection error" section that
+	// the pane renders when the event stream cannot be opened. Both
 	// stay zero-value during normal operation.
-	connErr error
-	wsURL   string
+	connErr   error
+	streamURL string
 
 	// healthTargets are the third-party + Truestamp services the
 	// pane probes for liveness. Set once at construction; the result
@@ -110,9 +110,13 @@ func (m *connectionModel) Update(msg tea.Msg) (*connectionModel, tea.Cmd) {
 	return m, nil
 }
 
+// applyWelcome records the welcome of a stream opened, the first or one
+// for another team; the uptime counts from the first.
 func (m *connectionModel) applyWelcome(w Welcome) {
 	m.welcome = w
-	m.connectedAt = time.Now()
+	if m.connectedAt.IsZero() {
+		m.connectedAt = time.Now()
+	}
 }
 
 func (m *connectionModel) recordPush(event string) {
@@ -134,14 +138,12 @@ func (m *connectionModel) setActiveStreams(n int) {
 	m.activeStreams = n
 }
 
-// setConnError records a hard connect-time failure plus the URL we
-// tried, so the pane can render a friendly diagnostic section. The
-// root model calls this on connectFailedMsg and never clears it,
-// once we hit a fatal connect error, the user is in an inspect-and-
-// retry mode for the rest of this session.
-func (m *connectionModel) setConnError(err error, wsURL string) {
+// setConnError records a hard failure to open the event stream plus the
+// URL tried, so the pane can render a friendly diagnostic section; nil
+// clears it, as a stream opened again does.
+func (m *connectionModel) setConnError(err error, streamURL string) {
 	m.connErr = err
-	m.wsURL = wsURL
+	m.streamURL = streamURL
 }
 
 // startHealthPolling fires the first wave of probes and arms the
@@ -297,7 +299,7 @@ func (m *connectionModel) renderScopeSection() string {
 	}
 	rows = append(rows,
 		[]string{"plan", m.welcome.Scope.Plan},
-		[]string{"server", m.welcome.Server.Version},
+		[]string{"server", m.welcome.ServerVersion},
 	)
 	if !m.connectedAt.IsZero() {
 		rows = append(rows, []string{"connected for", time.Since(m.connectedAt).Truncate(time.Second).String()})
@@ -482,10 +484,10 @@ func (m *connectionModel) renderErrorSection(_ int) string {
 	b.WriteString(connErrHeadline.Render(kind.title()))
 	b.WriteString("\n")
 
-	if m.wsURL != "" {
+	if m.streamURL != "" {
 		b.WriteString("\n  ")
 		b.WriteString(connErrLabel.Render("Server: "))
-		b.WriteString(connValueStyle.Render(m.wsURL))
+		b.WriteString(connValueStyle.Render(m.streamURL))
 		b.WriteString("\n")
 	}
 

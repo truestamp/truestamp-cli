@@ -80,6 +80,23 @@ func LongNumber(text []byte) (offset, length int, found bool) {
 	return 0, 0, false
 }
 
+// CheckNumberLengths refuses claims holding a number literal longer than
+// [MaxNumberOctets], before anything is sent. That is a limit of the
+// service's request reader on what a request may carry, not a rule about
+// the value: the service refuses the whole request with a bare 400.
+// `truestamp items create` and the console's New Item pane both call it on
+// the claims they send.
+func CheckNumberLengths(claims []byte) error {
+	offset, length, found := LongNumber(claims)
+	if !found {
+		return nil
+	}
+	return fmt.Errorf("the claims hold a number of %d characters at octet %d: the Truestamp service reads no request "+
+		"holding a number longer than %d characters (its request reader, TruestampWeb.RequestJSON, holds every body "+
+		"to JSONNumbers.max_octets), a limit on what can be sent, not a rule about the value; send it as a string",
+		length, offset, MaxNumberOctets)
+}
+
 // isNumberOctet reports whether c is one of the octets a JSON number is
 // written with.
 func isNumberOctet(c byte) bool {

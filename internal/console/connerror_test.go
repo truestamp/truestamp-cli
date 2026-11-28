@@ -4,96 +4,53 @@
 package console
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"testing"
+
+	"github.com/truestamp/truestamp-cli/internal/auth"
+	"github.com/truestamp/truestamp-cli/internal/jsonapi"
+	"github.com/truestamp/truestamp-cli/internal/sse"
 )
 
-// TestClassifyConnError covers the substring patterns we lift from
-// the public contracts of net/http and coder/websocket. Each case
-// pairs a representative error string with the kind we expect, so a
-// silent change in either upstream surface is caught here rather than
-// degrading the user-facing diagnostics.
+// TestClassifyConnError covers the server's refusals, classed by their
+// status, and the transport failures, classed by the stable fragments of
+// net/http's and crypto/tls's errors. Mutants killed: a refusal classed
+// by its text; a 429 classed as a server error; the not-an-event-stream
+// answer classed as unknown; a dead session classed as a network error.
 func TestClassifyConnError(t *testing.T) {
 	t.Parallel()
 
+	refusal := func(status int) error { return &jsonapi.APIError{Status: status, Detail: "x"} }
 	cases := []struct {
 		name string
-		msg  string
+		err  error
 		want connErrorKind
 	}{
-		{
-			name: "DNS failure",
-			msg:  `dial: failed to WebSocket dial: failed to send handshake request: Get "wss://nope.example.com/console/websocket": dial tcp: lookup nope.example.com: no such host`,
-			want: connErrorDNS,
-		},
-		{
-			name: "connection refused (server not running)",
-			msg:  `dial: failed to WebSocket dial: failed to send handshake request: Get "ws://localhost:4010/console/websocket": dial tcp [::1]:4010: connect: connection refused`,
-			want: connErrorRefused,
-		},
-		{
-			name: "i/o timeout",
-			msg:  `dial: failed to WebSocket dial: failed to send handshake request: Get "wss://slow.example.com/": dial tcp 1.2.3.4:443: i/o timeout`,
-			want: connErrorTimeout,
-		},
-		{
-			name: "context deadline exceeded",
-			msg:  `dial: failed to WebSocket dial: context deadline exceeded`,
-			want: connErrorTimeout,
-		},
-		{
-			name: "TLS verify",
-			msg:  `dial: failed to WebSocket dial: tls: failed to verify certificate: x509: certificate signed by unknown authority`,
-			want: connErrorTLS,
-		},
-		{
-			name: "auth 401",
-			msg:  `dial: failed to WebSocket dial: expected handshake response status code 101 but got 401`,
-			want: connErrorAuth,
-		},
-		{
-			name: "auth 403",
-			msg:  `dial: failed to WebSocket dial: expected handshake response status code 101 but got 403`,
-			want: connErrorAuth,
-		},
-		{
-			name: "not found 404",
-			msg:  `dial: failed to WebSocket dial: expected handshake response status code 101 but got 404`,
-			want: connErrorNotFound,
-		},
-		{
-			name: "server 502",
-			msg:  `dial: failed to WebSocket dial: expected handshake response status code 101 but got 502`,
-			want: connErrorServerError,
-		},
-		{
-			name: "other non-101",
-			msg:  `dial: failed to WebSocket dial: expected handshake response status code 101 but got 418`,
-			want: connErrorProtocol,
-		},
-		{
-			name: "bad URL",
-			msg:  `parse url: parse "://broken": missing protocol scheme`,
-			want: connErrorBadURL,
-		},
-		{
-			name: "decode welcome",
-			msg:  `decode welcome: invalid character '<' looking for beginning of value`,
-			want: connErrorDecodeWelcome,
-		},
-		{
-			name: "unknown shape falls through",
-			msg:  `something completely unexpected`,
-			want: connErrorUnknown,
-		},
+		{"DNS failure", errors.New(`Get "https://nope.example.com/api/events": dial tcp: lookup nope.example.com: no such host`), connErrorDNS},
+		{"connection refused", errors.New(`Get "http://localhost:4010/api/events": dial tcp [::1]:4010: connect: connection refused`), connErrorRefused},
+		{"i/o timeout", errors.New(`Get "https://slow.example.com/api/events": dial tcp 1.2.3.4:443: i/o timeout`), connErrorTimeout},
+		{"deadline", fmt.Errorf("reading the event stream's welcome: %w", context.DeadlineExceeded), connErrorTimeout},
+		{"TLS verify", errors.New(`Get "https://x/api/events": tls: failed to verify certificate: x509: certificate signed by unknown authority`), connErrorTLS},
+		{"401", refusal(http.StatusUnauthorized), connErrorAuth},
+		{"403", refusal(http.StatusForbidden), connErrorAuth},
+		{"404", refusal(http.StatusNotFound), connErrorNotFound},
+		{"429", refusal(http.StatusTooManyRequests), connErrorRateLimited},
+		{"502", refusal(http.StatusBadGateway), connErrorServerError},
+		{"400", refusal(http.StatusBadRequest), connErrorProtocol},
+		{"not an event stream", fmt.Errorf("%w (content-type %q)", sse.ErrNotEventStream, "text/html"), connErrorProtocol},
+		{"dead session", fmt.Errorf("authorizing the event stream: %w", auth.ErrSessionExpired), connErrorAuth},
+		{"bad URL", errors.New(`building the event stream request: parse "://broken": missing protocol scheme`), connErrorBadURL},
+		{"decode welcome", errors.New(`decode welcome: invalid character '<' looking for beginning of value`), connErrorDecodeWelcome},
+		{"unknown shape falls through", errors.New(`something completely unexpected`), connErrorUnknown},
 	}
-
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := classifyConnError(errors.New(tc.msg))
-			if got != tc.want {
-				t.Errorf("classifyConnError(%q) = %d, want %d", tc.msg, got, tc.want)
+			if got := classifyConnError(tc.err); got != tc.want {
+				t.Errorf("classifyConnError(%v) = %d, want %d", tc.err, got, tc.want)
 			}
 		})
 	}
@@ -106,7 +63,7 @@ func TestClassifyConnError(t *testing.T) {
 func TestConnErrorKindHasUserFacingText(t *testing.T) {
 	t.Parallel()
 
-	for k := connErrorUnknown; k <= connErrorDecodeWelcome; k++ {
+	for k := connErrorUnknown; k <= connErrorRateLimited; k++ {
 		if got := k.shortStatus(); got == "" {
 			t.Errorf("kind %d: shortStatus() is empty", k)
 		}

@@ -55,8 +55,8 @@ func TestRefresh_TwoProcessesRefreshingAtOnceRotateOnce(t *testing.T) {
 			t.Errorf("refresh %d: %v; a concurrent refresh must not end the session", i+1, err)
 		}
 	}
-	tok1, err1 := first.BearerToken(ctx)
-	tok2, err2 := second.BearerToken(ctx)
+	tok1, err1 := bearerOf(ctx, first)
+	tok2, err2 := bearerOf(ctx, second)
 	if err1 != nil || err2 != nil || tok1 != "access-2" || tok2 != "access-2" {
 		t.Errorf("tokens %q (%v) and %q (%v); want both access-2", tok1, err1, tok2, err2)
 	}

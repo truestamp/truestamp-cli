@@ -1,0 +1,5 @@
+HTTP/1.1 403 Forbidden
+content-type: application/vnd.api+json
+www-authenticate: Bearer error="insufficient_scope", scope="console:read", resource_metadata="http://localhost:4002/.well-known/oauth-protected-resource"
+
+{"errors":[{"code":"insufficient_scope","detail":"The access token does not grant the console:read scope this request needs.","id":"00000000-0000-7000-8000-000000000000","status":"403","title":"Forbidden"}],"jsonapi":{"version":"1.0"}}
