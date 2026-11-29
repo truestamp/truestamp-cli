@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -352,6 +353,42 @@ func TestModel_AuthFailureAndClock(t *testing.T) {
 	m.client = connected
 	if got := m.clockText(); len(got) != len("2006-01-02T15:04:05Z") || !strings.HasSuffix(got, "Z") {
 		t.Errorf("clock %q", got)
+	}
+}
+
+// The Connection pane counts each push under the kind its waterfall row
+// shows, and a push the Monitor cannot read is not counted. Mutants
+// killed: every push counted under the stream's event name ("stream");
+// the server's raw kind counted in place of the shown one; an unreadable
+// push counted.
+func TestModel_CountsPushesByKind(t *testing.T) {
+	t.Parallel()
+
+	client, err := sse.New(sse.Options{URL: "http://127.0.0.1:1/api/events", Authorizer: authForTests()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	m := newModel(client, Options{}, slog.New(slog.DiscardHandler))
+
+	push := func(stream, kind, data string) pushMsg {
+		return pushMsg{Event: sse.StreamEvent, Payload: []byte(
+			`{"stream":"` + stream + `","kind":"` + kind + `","at":"2026-11-29T15:00:00Z","data":` + data + `}`)}
+	}
+	block := push("blocks", "block.created",
+		`{"id":"019dd4a0-6a10-7c3e-9b2f-5d8e1a7c4b30","state":"finalized","block_hash":"f4b30a22"}`)
+	stellar := push("entropy.stellar", "entropy.created",
+		`{"id":"019dd4a0-6d48-7f63-8ae5-2a8b4dbf7c39","source":"entropy_stellar","state":"created","observation_hash":"812c6486"}`)
+	unreadable := pushMsg{Event: sse.StreamEvent, Payload: []byte(`not json`)}
+	for _, msg := range []pushMsg{block, stellar, block, unreadable} {
+		m.Update(msg)
+	}
+
+	if want := map[string]int{"block.finalized": 2, "entropy.stellar": 1}; !maps.Equal(m.connection.pushCounts, want) {
+		t.Errorf("push counts %v, want %v", m.connection.pushCounts, want)
+	}
+	if out := stripANSI(m.connection.renderPushCountsSection()); !strings.Contains(out, "Push counts by kind") {
+		t.Errorf("push counts section:\n%s", out)
 	}
 }
 

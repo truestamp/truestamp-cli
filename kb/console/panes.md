@@ -99,9 +99,9 @@ sharing one event stream (`internal/console/app.go`, `pane` enum +
    the pane says why.
 
 4. **Connection** (key `4`): diagnostics: scope summary (user, team,
-   role, plan, active stream count), uptime, push counts by event,
-   reconnect history, an external-service health table, and the log
-   file path. On a hard connect failure the pane instead leads with a
+   role, plan, active stream count), uptime, push counts by kind (the
+   kind each push's waterfall row shows), reconnect history, an
+   external-service health table, and the log file path. On a hard connect failure the pane instead leads with a
    classified diagnostic (headline, the stream URL tried, "what to try"
    hints, the settings-file path, and the raw error in dim italic).
    No per-event noise; actionable errors go inline next to the action
