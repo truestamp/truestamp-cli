@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The console's Connection pane counts pushes by kind.** It counted
+  every push under the stream's own event name, so the pane showed one
+  row, `stream`, with the total. Each push is now counted under the kind
+  its Monitor row shows (`block.finalized`, `entropy.stellar`,
+  `commitment.burst`, and so on), and the section is titled "Push counts
+  by kind". A push the Monitor cannot read is not counted.
+
 ## [0.19.0] - 2026-11-29
 
 ### Changed

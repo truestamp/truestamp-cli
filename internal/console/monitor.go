@@ -383,13 +383,15 @@ func (m *monitorModel) evictAged() {
 	}
 }
 
-func (m *monitorModel) handlePush(msg pushMsg) {
+// handlePush adds a stream push to the waterfall and returns the row it
+// added, false for an event that is not a push or a push it cannot read.
+func (m *monitorModel) handlePush(msg pushMsg) (events.Row, bool) {
 	if msg.Event != "stream" {
-		return
+		return events.Row{}, false
 	}
 	var p events.Push
 	if err := json.Unmarshal(msg.Payload, &p); err != nil {
-		return
+		return events.Row{}, false
 	}
 
 	row := events.Project(time.Now(), p)
@@ -400,6 +402,7 @@ func (m *monitorModel) handlePush(msg pushMsg) {
 	if wasLive {
 		m.selected = len(m.events) - 1
 	}
+	return row, true
 }
 
 func (m *monitorModel) activeStreams() []string {

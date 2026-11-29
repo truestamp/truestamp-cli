@@ -119,8 +119,10 @@ func (m *connectionModel) applyWelcome(w Welcome) {
 	}
 }
 
-func (m *connectionModel) recordPush(event string) {
-	m.pushCounts[event]++
+// recordPush counts one push under kind, the kind its waterfall row
+// shows.
+func (m *connectionModel) recordPush(kind string) {
+	m.pushCounts[kind]++
 }
 
 // recordReconnect increments the cycle counter and tallies downtime.
@@ -328,7 +330,7 @@ func connFormatRole(role string) string {
 	return role
 }
 
-// renderPushCountsSection prints the push event counts as a 2-column
+// renderPushCountsSection prints the push counts by kind as a 2-column
 // table sorted alphabetically (deterministic across renders).
 func (m *connectionModel) renderPushCountsSection() string {
 	if len(m.pushCounts) == 0 {
@@ -337,18 +339,18 @@ func (m *connectionModel) renderPushCountsSection() string {
 	}
 
 	names := make([]string, 0, len(m.pushCounts))
-	for event := range m.pushCounts {
-		names = append(names, event)
+	for kind := range m.pushCounts {
+		names = append(names, kind)
 	}
 	sort.Strings(names)
 
 	rows := make([][]string, 0, len(names))
-	for _, event := range names {
-		rows = append(rows, []string{event, fmt.Sprintf("%d", m.pushCounts[event])})
+	for _, kind := range names {
+		rows = append(rows, []string{kind, fmt.Sprintf("%d", m.pushCounts[kind])})
 	}
 	tbl := keyValueTable(rows)
 
-	return connSectionTitle.Render("Push counts by event") + "\n" + tbl.Render()
+	return connSectionTitle.Render("Push counts by kind") + "\n" + tbl.Render()
 }
 
 // renderReconnectsSection prints reconnect statistics. The "stable"

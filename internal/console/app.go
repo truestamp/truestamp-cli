@@ -491,8 +491,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.activatePane(paneConnection), waitForPush(m.client))
 
 	case pushMsg:
-		m.monitor.handlePush(msg)
-		m.connection.recordPush(msg.Event)
+		// Counted by the kind the waterfall shows: the stream's own
+		// event name is "stream" for every push.
+		if row, ok := m.monitor.handlePush(msg); ok {
+			m.connection.recordPush(row.Kind)
+		}
 		return m, tea.Batch(m.newItem.handlePush(msg), waitForPush(m.client))
 
 	case subscribeReplyMsg:
