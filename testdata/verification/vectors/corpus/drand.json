@@ -1,0 +1,191 @@
+[
+  {
+    "about": "Round 1 of drand mainnet, as its relays serve it.",
+    "id": "pass-mainnet-1",
+    "network": "mainnet",
+    "round": 1,
+    "signature": "b55e7cb2d5c613ee0b2e28d6750aabbb78c39dcc96bd9d38c2c2e12198df95571de8e8e402a0cc48871c7089a2b3af4b",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 1000 of drand mainnet, as its relays serve it.",
+    "id": "pass-mainnet-1000",
+    "network": "mainnet",
+    "round": 1000,
+    "signature": "b44679b9a59af2ec876b1a6b1ad52ea9b1615fc3982b19576350f93447cb1125e342b73a8dd2bacbe47e4b6b63ed5e39",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 32527915 of drand mainnet, as its relays serve it.",
+    "id": "pass-mainnet-32527915",
+    "network": "mainnet",
+    "round": 32527915,
+    "signature": "8000e730f333af1044fe67b52ced767d01c1c705519ef952616d2363ac4703c693eec1412d98c00f05318bba6f7fb5e6",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 1 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-1",
+    "network": "testnet",
+    "round": 1,
+    "signature": "81d347e1c4be0e4277112de281d3a52aa1190bbd2f0ad7954e22799d168e61b60b4a0c46fc5a2777963cb739a0243e21",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 1000 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-1000",
+    "network": "testnet",
+    "round": 1000,
+    "signature": "95eefb5d443bb029594b17c83bc20aa5976997cb62cd07bd9f77e66089d49e02292d5f329fd0219daf11ff61ffafe6fe",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 33718271 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-33718271",
+    "network": "testnet",
+    "round": 33718271,
+    "signature": "b69f99537542b086408feefd5883e0c6c50708b4b440002e338032b0d09f14f4e57461b6d9b814936b5a6ce402bce251",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 33718272 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-33718272",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 33718273 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-33718273",
+    "network": "testnet",
+    "round": 33718273,
+    "signature": "a7d3b4c37c62043090bf8c1d1e41f8c9ba1f0483e110b88b1d00e0ee6d0f5f2c0831c8cb4d1c35ae7b55a8cb56e4a008",
+    "verify": "pass"
+  },
+  {
+    "about": "Round 33718389 of drand testnet, as its relays serve it.",
+    "id": "pass-testnet-33718389",
+    "network": "testnet",
+    "round": 33718389,
+    "signature": "883053bbf328b1e4030b90a6498bc2d7eb4cabc1ba030a3ab332bc81fbe17170e9521d91374bd271ea6eaaeaa415e654",
+    "verify": "pass"
+  },
+  {
+    "about": "Under drand testnet: a real signature with its compression flag cleared.",
+    "id": "step_2-compression_cleared",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "20e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "step": 2,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: the identity: the compression and infinity flags set, x zero.",
+    "id": "step_2-identity",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "step": 2,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real signature with its infinity flag set beside its nonzero x.",
+    "id": "step_2-infinity_with_x",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "e0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "step": 2,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real signature's x plus p, which still fits in 381 bits: a second spelling of the point.",
+    "id": "step_3-x_plus_p",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "bae3a24b11b6140795195c7f694b3aef79864e79fb31ad311e3f6096694671d582d1753a30e9069f3ee89d3731360a52",
+    "step": 3,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: an x for which x^3 + 4 is not a square mod p.",
+    "id": "step_4-no_square_root",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365faa",
+    "step": 4,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: one bit of a real signature flipped, the lowest of its last byte.",
+    "id": "step_5-flipped_bit",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa6",
+    "step": 5,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: the order-3 torsion forgery: a real signature plus (0, 2), outside G1.",
+    "id": "step_5-torsion",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "a12107742b0c28f63d5932edfae5eac32fe0a891d71a74283a737c7eb8e6b1095e1c52673d12d3c66882b5d75c8f9fee",
+    "step": 5,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand mainnet: drand-ex's torsion forgery: mainnet round 1's signature plus (0, 2).",
+    "id": "step_5-torsion-mainnet",
+    "network": "mainnet",
+    "round": 1,
+    "signature": "acedaadb2e90078ab06cdef0e3f8baa9b4ad2a5dfa23f1cf3dc2102f8a33224e57ab9d158ab300a7601746263cf62e68",
+    "step": 5,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real round of drand mainnet under the key of drand testnet.",
+    "id": "step_7-mainnet_round",
+    "network": "testnet",
+    "round": 32527915,
+    "signature": "8000e730f333af1044fe67b52ced767d01c1c705519ef952616d2363ac4703c693eec1412d98c00f05318bba6f7fb5e6",
+    "step": 7,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: the real signature of the next round under this round.",
+    "id": "step_7-other_round_signature",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "a7d3b4c37c62043090bf8c1d1e41f8c9ba1f0483e110b88b1d00e0ee6d0f5f2c0831c8cb4d1c35ae7b55a8cb56e4a008",
+    "step": 7,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real signature under the round before its own.",
+    "id": "step_7-round_minus_one",
+    "network": "testnet",
+    "round": 33718271,
+    "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "step": 7,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real signature under the round after its own.",
+    "id": "step_7-round_plus_one",
+    "network": "testnet",
+    "round": 33718273,
+    "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "step": 7,
+    "verify": "fail"
+  },
+  {
+    "about": "Under drand testnet: a real signature with its sign flag inverted: the negated point, in G1.",
+    "id": "step_7-sign_flipped",
+    "network": "testnet",
+    "round": 33718272,
+    "signature": "80e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7",
+    "step": 7,
+    "verify": "fail"
+  }
+]

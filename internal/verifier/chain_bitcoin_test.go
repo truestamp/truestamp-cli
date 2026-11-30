@@ -32,7 +32,7 @@ import (
 // h + 10.
 const (
 	ruleHeight     = 222
-	ruleHeaderHash = "066ee8ed37e3b69aaef26bca28f2818674e61412e1be5bc8f17b0e4cc5971386"
+	ruleHeaderHash = "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f"
 	ruleTotalTxs   = 5
 	ruleMedian     = 1790387820
 )

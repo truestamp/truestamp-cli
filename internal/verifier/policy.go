@@ -9,6 +9,7 @@
 //	|-----------------------------------------------------------------------------|------------------------------------|
 //	| each commitment entry, at /commitments and /signing_key_event/commitments   | the commitment pin for its chain   |
 //	| each Stellar or Bitcoin entropy object, at /subject/entropy, /witnesses/entropy_X and /observations/entropy_X/entropy | the entropy pin for its source |
+//	| each drand entropy object, at the same positions                            | the drand entropy pin              |
 //	| each metadata.genesis.bitcoin, at any block position                        | the Bitcoin commitment pin         |
 //
 // The positions are layout.go's. The pins are the run's, [Config.Networks]
@@ -31,7 +32,10 @@
 // The pins are a [specdata.NetworkPins], a struct with a member for each
 // chain, so [Config.pinNetwork], which the online run's sources also read,
 // names the member a position's chain and kind select; and a message names
-// a chain as Bitcoin or Stellar.
+// a chain as Bitcoin or Stellar. drand is an entropy source and never a
+// commitment chain, with an entropy pin of its own and no commitment pin
+// (SPEC.md section 9), so its row reads that pin, Drand, and a message
+// names it drand.
 
 package verifier
 
@@ -65,15 +69,15 @@ func Policy(run *Run) {
 }
 
 // policyComparisons returns every network of P, by the layout: the
-// commitment entries', the Stellar and Bitcoin entropy objects' and each
-// genesis.bitcoin's.
+// commitment entries', the Stellar, Bitcoin and drand entropy objects' and
+// each genesis.bitcoin's.
 func policyComparisons(proof map[string]any) []policyComparison {
 	var out []policyComparison
 	for _, entry := range commitmentEntries(proof) {
 		out = append(out, policyComparison{with(entry.at, Name("network")), PinCommitment, entry.name, entry.node["network"]})
 	}
 	for _, object := range entropyObjects(proof) {
-		if object.name == ChainBitcoin || object.name == ChainStellar {
+		if object.name == ChainBitcoin || object.name == ChainStellar || object.name == SourceDrand {
 			out = append(out, policyComparison{with(object.at, Name("network")), PinEntropy, object.name, object.node["network"]})
 		}
 	}
@@ -86,11 +90,14 @@ func policyComparisons(proof map[string]any) []policyComparison {
 // policyRow compares one network with the run's pin of its kind and chain:
 // a chain's commitment pin, or the entropy pin of the source of that name.
 func policyRow(c policyComparison, config Config) Row {
-	pin := config.pinNetwork(c.kind, c.chain)
+	pin := config.Networks.Drand
+	if c.chain != SourceDrand {
+		pin = config.pinNetwork(c.kind, c.chain)
+	}
 	part := Part(c.at.Encode())
 	values := map[string]any{"chain": c.chain, "pin": pin, "pin_kind": c.kind}
 	if network, ok := c.network.(string); ok && network == pin {
-		return PassRow("POLICY", part, fmt.Sprintf("The %s network is the pinned %s.", chainName(c.chain), pin), values)
+		return PassRow("POLICY", part, fmt.Sprintf("The %s network is the pinned %s.", sourceName(c.chain), pin), values)
 	}
 	values["declared"] = c.network
 	noun := "commitment entries"
@@ -98,6 +105,15 @@ func policyRow(c policyComparison, config Config) Row {
 		noun = "entropy objects"
 	}
 	return NewRow("POLICY", specdata.ReasonNetworkMismatch, part,
-		fmt.Sprintf("This proof names a %s network other than the %s network this run pins for its %s.", chainName(c.chain), pin, noun),
+		fmt.Sprintf("This proof names a %s network other than the %s network this run pins for its %s.", sourceName(c.chain), pin, noun),
 		values)
+}
+
+// sourceName is a chain's or an entropy source's name in a POLICY message:
+// drand, or the chain's as [chainName] writes it.
+func sourceName(name string) string {
+	if name == SourceDrand {
+		return "drand"
+	}
+	return chainName(name)
 }

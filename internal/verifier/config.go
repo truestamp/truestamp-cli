@@ -198,6 +198,7 @@ func (c Config) Validate() error {
 		{"commitment", "bitcoin", c.Networks.Commitment.Bitcoin},
 		{"commitment", "stellar", c.Networks.Commitment.Stellar},
 		{"entropy", "bitcoin", c.Networks.Entropy.Bitcoin},
+		{"entropy", "drand", c.Networks.Drand},
 		{"entropy", "stellar", c.Networks.Entropy.Stellar},
 	} {
 		if !slices.Contains(networks[pin.chain], pin.network) {
@@ -246,7 +247,9 @@ func (c Config) Validate() error {
 // checkNetworkSources refuses a network's configuration no run can take
 // (see [Config.Validate]): a network that is not one of a Stellar or
 // Bitcoin chain's in spec/networks.json, so any of NIST's, the Randomness
-// Beacon being one source (SPEC.md section 9); no source; a policy other
+// Beacon being one source (SPEC.md section 9), and any of drand's, whose
+// relays only a verifier of the read method reads (section 6.5); no
+// source; a policy other
 // than first, at_least and all, or an n under first or all; a source of
 // another chain or network, or one [checkSource] refuses; and one server
 // twice ([sameServer]), which would count one server's outcome twice under
@@ -255,7 +258,11 @@ func (c Config) Validate() error {
 // source names it by its place in the network's order, from 1, and no
 // error quotes a source's URL.
 func checkNetworkSources(n NetworkSources) error {
-	if !slices.Contains(specdata.Networks()[n.Chain], n.Network) {
+	if n.Chain == SourceDrand {
+		return fmt.Errorf("%w: a configuration of sources names drand's %q network; this verifier checks each drand signature against "+
+			"its pinned key and reads no drand relay", ErrInvalidConfig, n.Network)
+	}
+	if !slices.Contains(chains, n.Chain) || !slices.Contains(specdata.Networks()[n.Chain], n.Network) {
 		return fmt.Errorf("%w: a configuration of sources names the chain %q and the network %q, which is not one of the Stellar or Bitcoin networks; "+
 			"NIST's Randomness Beacon is one source", ErrInvalidConfig, n.Chain, n.Network)
 	}

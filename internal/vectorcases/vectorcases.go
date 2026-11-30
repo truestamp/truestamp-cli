@@ -59,6 +59,12 @@ type Case struct {
 	Proof    string   `json:"proof"`
 	Config   Config   `json:"config"`
 	Expected Expected `json:"expected"`
+	// ExpectedRead is the read method's expected output (SPEC.md sections
+	// 6.5 and 13.2), present exactly when it differs from Expected. The CLI
+	// uses the signature method, whose output is Expected, so nothing
+	// compares with it; it is decoded so that the decode refuses only a
+	// member SPEC.md section 13.2 does not list.
+	ExpectedRead *Expected `json:"expected_read"`
 }
 
 // Config is a case's configuration.
@@ -76,9 +82,11 @@ type Config struct {
 	// nil for an offline case.
 	Online *string `json:"online"`
 	// Sources gives, by chain and then network, the several sources of
-	// each Stellar or Bitcoin network the case pins that has them (SPEC.md
-	// section 9), only beside Online; a network it does not name has one
-	// source, under the policy first (SPEC.md section 13.2).
+	// each Stellar, Bitcoin or drand network the case pins that has them
+	// (SPEC.md section 9), only beside Online; a network it does not name
+	// has one source, under the policy first (SPEC.md section 13.2). A
+	// drand network's sources are relays, which only a verifier of the
+	// read method of section 6.5 reads, so the CLI's runner reads none.
 	Sources map[string]map[string]NetworkSources `json:"sources"`
 }
 
@@ -100,7 +108,9 @@ type NetworkSources struct {
 	Sources  []string `json:"sources"`
 }
 
-// Networks is a case's commitment pin per chain and entropy pin per source.
+// Networks is a case's commitment pin per chain and entropy pin per
+// source: Entropy names Stellar, Bitcoin and drand, and Commitment
+// Stellar and Bitcoin (SPEC.md section 9).
 type Networks struct {
 	Commitment map[string]string `json:"commitment"`
 	Entropy    map[string]string `json:"entropy"`
@@ -118,8 +128,10 @@ type Expected struct {
 	// Trace is the path of a trace file, for a case that gives a sound
 	// proof's trace.
 	Trace string `json:"trace"`
-	// SubmittedAfter and SubmittedBefore are an online case's edges, each
-	// null or {basis, instant}, kept as their JSON.
+	// SubmittedAfter and SubmittedBefore are the edges of an online case,
+	// and of an offline case whose proof carries a drand entropy object
+	// (SPEC.md section 13.1), each null or {basis, instant}, kept as their
+	// JSON.
 	SubmittedAfter  jsontext.Value `json:"submitted_after"`
 	SubmittedBefore jsontext.Value `json:"submitted_before"`
 }
@@ -227,7 +239,7 @@ func load(data []byte) ([]Case, error) {
 
 // checkSources checks a case's sources as SPEC.md section 13.2 writes them:
 // present only beside online; each network one of its chain's, a network of
-// stellar or bitcoin, the chains specdata.Networks gives; one or more
+// stellar, bitcoin or drand, the names specdata.Networks gives; one or more
 // names, each an ASCII16, no two the same; the policy first, at_least or
 // all; and required present exactly when the policy is at_least, an integer
 // from 1 to the number of names. Chains and networks are checked in sorted
@@ -247,7 +259,7 @@ func checkSources(cfg Config) error {
 		for _, network := range slices.Sorted(maps.Keys(networks)) {
 			named := networks[network]
 			if !slices.Contains(specdata.Networks()[chain], network) {
-				return fmt.Errorf("sources of %s %s, not a network of a Stellar or Bitcoin chain", chain, network)
+				return fmt.Errorf("sources of %s %s, not a network of Stellar, Bitcoin or drand", chain, network)
 			}
 			if len(named.Sources) == 0 {
 				return fmt.Errorf("sources of %s %s name no source", chain, network)

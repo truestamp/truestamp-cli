@@ -195,6 +195,18 @@
         "string"
       ]
     },
+    "DRANDSIG": {
+      "maxLength": 96,
+      "minLength": 96,
+      "pattern": "^[0-9a-f]{96}$",
+      "type": "string"
+    },
+    "DRAND_NETWORK": {
+      "enum": [
+        "mainnet",
+        "testnet"
+      ]
+    },
     "EMERGENCY_ROTATION_EVENT": {
       "additionalProperties": false,
       "properties": {
@@ -274,6 +286,40 @@
         },
         "source": {
           "const": "bitcoin"
+        }
+      },
+      "required": [
+        "network",
+        "payload",
+        "source"
+      ],
+      "type": "object"
+    },
+    "ENTROPY_DRAND": {
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "$ref": "#/$defs/DRAND_NETWORK"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "round": {
+              "$ref": "#/$defs/INT",
+              "minimum": 1
+            },
+            "signature": {
+              "$ref": "#/$defs/DRANDSIG"
+            }
+          },
+          "required": [
+            "round",
+            "signature"
+          ],
+          "type": "object"
+        },
+        "source": {
+          "const": "drand"
         }
       },
       "required": [
@@ -513,6 +559,9 @@
                 "entropy_bitcoin": {
                   "$ref": "#/$defs/HEX64"
                 },
+                "entropy_drand": {
+                  "$ref": "#/$defs/HEX64"
+                },
                 "entropy_nist": {
                   "$ref": "#/$defs/HEX64"
                 },
@@ -732,6 +781,9 @@
         "entropy_bitcoin": {
           "$ref": "#/$defs/OBSERVATION_SUBJECT_BITCOIN"
         },
+        "entropy_drand": {
+          "$ref": "#/$defs/OBSERVATION_SUBJECT_DRAND"
+        },
         "entropy_nist": {
           "$ref": "#/$defs/OBSERVATION_SUBJECT_NIST"
         },
@@ -784,6 +836,14 @@
       "properties": {
         "entropy": {
           "$ref": "#/$defs/ENTROPY_BITCOIN"
+        }
+      }
+    },
+    "OBSERVATION_SUBJECT_DRAND": {
+      "$ref": "#/$defs/OBSERVATION_SUBJECT",
+      "properties": {
+        "entropy": {
+          "$ref": "#/$defs/ENTROPY_DRAND"
         }
       }
     },
@@ -926,6 +986,30 @@
           "if": {
             "properties": {
               "type": {
+                "const": "entropy_drand"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "observations": false,
+              "subject": {
+                "$ref": "#/$defs/OBSERVATION_SUBJECT_DRAND"
+              },
+              "witnesses": false
+            },
+            "required": [
+              "subject"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "block"
               }
             },
@@ -992,6 +1076,7 @@
             "entropy_nist",
             "entropy_stellar",
             "entropy_bitcoin",
+            "entropy_drand",
             "block",
             "beacon"
           ]
@@ -1202,6 +1287,9 @@
         },
         "entropy_bitcoin": {
           "$ref": "#/$defs/ENTROPY_BITCOIN"
+        },
+        "entropy_drand": {
+          "$ref": "#/$defs/ENTROPY_DRAND"
         },
         "entropy_nist": {
           "$ref": "#/$defs/ENTROPY_NIST"

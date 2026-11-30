@@ -32,7 +32,7 @@ package verifier
 
 // layoutSources are the entropy sources, in JCS order (SPEC.md section
 // 3.5).
-var layoutSources = []string{"bitcoin", "nist", "stellar"}
+var layoutSources = []string{"bitcoin", "drand", "nist", "stellar"}
 
 // genesisBitcoinAt is where a block node holds genesis.bitcoin.
 var genesisBitcoinAt = Pointer{Name("record"), Name("metadata"), Name("genesis"), Name("bitcoin")}

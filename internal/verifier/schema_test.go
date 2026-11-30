@@ -136,7 +136,7 @@ func TestSchema_TheKeywordsAreSection9s(t *testing.T) {
 	if got := slices.Compact(used); !slices.Equal(got, sorted) {
 		t.Fatalf("spec/schema.json uses %q, want %q", got, sorted)
 	}
-	if proofSchema == nil || len(proofSchema.patterns) != 13 {
+	if proofSchema == nil || len(proofSchema.patterns) != 14 {
 		t.Fatalf("the spec schema's patterns: %d", len(proofSchema.patterns))
 	}
 }
@@ -542,11 +542,11 @@ func TestSchema_AKeywordOfAnotherTypeSaysNothing(t *testing.T) {
 	}
 }
 
-// positiveDocuments returns the 11 positive proofs, each parsed, by name.
+// positiveDocuments returns the 12 positive proofs, each parsed, by name.
 func positiveDocuments(t *testing.T) map[string]map[string]any {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(vectorcases.Dir(), "positive", "*.proof.json"))
-	if err != nil || len(paths) != 11 {
+	if err != nil || len(paths) != 12 {
 		t.Fatalf("positive proofs: %d, %v", len(paths), err)
 	}
 	out := map[string]map[string]any{}
@@ -630,6 +630,7 @@ func TestSpecSchema_EveryPatternClass(t *testing.T) {
 	b64u32 := strings.Repeat("A", 42) + "E"
 	b64u64 := strings.Repeat("B", 85) + "A"
 	nisthex := strings.Repeat("0123456789ABCDEF", 8)
+	drandsig := strings.Repeat("0123456789abcdef", 6)
 	uuid7 := "01890a5d-ac96-774b-bcce-b302099a8057"
 	classes := map[string]struct {
 		value    string
@@ -652,6 +653,8 @@ func TestSpecSchema_EveryPatternClass(t *testing.T) {
 			fail("2026-10-15t07:30:00.000Z"), fail("2026-10-15T07:30:00.000z"), fail("2026-10-15T07:30:00Z"),
 			fail("2026-10-15T07:30:00,000Z"))},
 		"NISTHEX": {nisthex, append(lookAlikes(nisthex, mergeRunes(digits, upper)), fail(strings.ToLower(nisthex)))},
+		"DRANDSIG": {drandsig, append(lookAlikes(drandsig, mergeRunes(digits, lower)),
+			fail(strings.ToUpper(drandsig)), fail(drandsig[:95]+"A"), fail(drandsig[:95]), fail(drandsig+"0"), fail(drandsig+drandsig))},
 		"UUID7": {uuid7, append(lookAlikes(uuid7, mergeRunes(digits, lower)),
 			fail(strings.ToUpper(uuid7)), fail("01890a5d-ac96-474b-bcce-b302099a8057"),
 			fail("01890a5d-ac96-774b-ccce-b302099a8057"), fail("01890a5dac96774bbcceb302099a8057"))},
@@ -712,6 +715,7 @@ func TestSpecSchema_EveryPatternClass(t *testing.T) {
 		"ENV":             {"dev", "staging", "test"},
 		"BITCOIN_NETWORK": {"mainnet", "testnet", "regtest"},
 		"STELLAR_NETWORK": {"public", "testnet"},
+		"DRAND_NETWORK":   {"mainnet", "testnet"},
 	}
 	for name, values := range literals {
 		for _, v := range values {

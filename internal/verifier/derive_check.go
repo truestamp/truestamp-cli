@@ -17,6 +17,9 @@
 //	| refused      | for a check of a key's bytes or a handover signature that fails, the step of SPEC.md section 6.2 that refused the key or the signature: y_not_below_p, small_order_key, not_on_curve, s_not_below_l or equation |
 //	| uncompared   | whether the check compares no recomputed value: the check of a key's bytes                       |
 //	| rule         | for a check of a structure's well-formedness that fails, the first rule the structure breaks (SPEC.md section 10.2, step 9 (d)): a rule of internal/verifier/bitcoin's Refusal |
+//	| chainHash    | for a drand signature's check (step 9 (f)), the hash of the drand chain whose pinned key it is checked under |
+//	| candidate    | for a drand signature's check that passes, its candidate for the submitted-after edge: the round time, basis drand_round_signed |
+//	| step         | for a drand signature's check that fails, the step of DrandVerify (SPEC.md section 6.5) that refused it |
 //	| message      | the row's message, for display only                                                                |
 //
 // A row's values (SPEC.md section 10.5). A pass row holds construction,
@@ -28,7 +31,10 @@
 // order link's bound, or K for LINK_KEY_EVENT (section 10.2, step 9); the
 // check of a key's bytes, which compares no values, holds declared and
 // refused in place of recomputed, and a handover signature that does not
-// verify also holds refused. A check of a structure's well-formedness,
+// verify also holds refused. A drand signature's check holds the chain's
+// hash as chain_hash in every status, its candidate when it passes, and
+// when it fails declared, the signature, and step, the step of DrandVerify
+// that refused it, in place of recomputed. A check of a structure's well-formedness,
 // which is no comparison and reads no value the proof carries as declared,
 // holds construction and rule alone.
 //
@@ -38,7 +44,7 @@
 //
 // A check is a struct with the code of its failure; the comparison is
 // [sameValue], which holds only between two equal strings, two equal
-// strictjson.Numbers or two nulls; a check may name only one of the 14 rows
+// strictjson.Numbers or two nulls; a check may name only one of the 15 rows
 // the "Row of 7.3" columns of SPEC.md sections 10.2, step 9, and 10.3 give,
 // so no check names a row the engine does not know; a row's status is the
 // one the reason table (section 12.1) gives its code (NewRow), so
@@ -61,11 +67,11 @@ const deriveStep = "DERIVE"
 // deriveConstructions are the names of the rows of the constructions text a
 // check may name: the "Row of 7.3" columns of SPEC.md section 10.2, step 9
 // ((a) claims_hash, item_hash, entropy_hash, observation_hash; (b)
-// block_hash, genesis; (c) epoch_hash; (d) bitcoin), and of section 10.3
-// (the links: inclusion, witnesses, height, key_event, chain_order; the
-// key events: key_event, handover), sorted.
+// block_hash, genesis; (c) epoch_hash; (d) bitcoin; (f) drand), and of
+// section 10.3 (the links: inclusion, witnesses, height, key_event,
+// chain_order; the key events: key_event, handover), sorted.
 var deriveConstructions = []string{
-	"bitcoin", "block_hash", "chain_order", "claims_hash", "entropy_hash", "epoch_hash", "genesis",
+	"bitcoin", "block_hash", "chain_order", "claims_hash", "drand", "entropy_hash", "epoch_hash", "genesis",
 	"handover", "height", "inclusion", "item_hash", "key_event", "observation_hash", "witnesses",
 }
 
@@ -81,6 +87,9 @@ type deriveCheck struct {
 	refused      string
 	uncompared   bool
 	rule         string
+	chainHash    string
+	candidate    *Candidate
+	step         int
 	message      string
 }
 
@@ -143,7 +152,13 @@ func sameValue(a, b any) bool {
 // row is the check's report row (SPEC.md section 10.5).
 func (c deriveCheck) row() Row {
 	row := NewRow(deriveStep, c.code, Part(c.part.Encode()), c.message, map[string]any{"construction": c.construction})
+	if c.chainHash != "" {
+		row.Values["chain_hash"] = c.chainHash
+	}
 	if row.Status != StatusFail {
+		if c.candidate != nil {
+			row.Values["candidate"] = c.candidate.value()
+		}
 		return row
 	}
 	if c.rule != "" {
@@ -156,6 +171,9 @@ func (c deriveCheck) row() Row {
 	}
 	if c.refused != "" {
 		row.Values["refused"] = c.refused
+	}
+	if c.step != 0 {
+		row.Values["step"] = intValue(int64(c.step))
 	}
 	return row
 }

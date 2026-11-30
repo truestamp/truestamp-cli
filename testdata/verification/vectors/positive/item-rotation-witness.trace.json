@@ -1,44 +1,44 @@
 [
   {
     "construction": "block_hash",
-    "declared": "22aff8c1347ada55bd0e4d23b10f62acef0e242abfb810d0f7ec7b53c042822b",
+    "declared": "1b8a20b32a906869a67dfc5b3c56e6c4dc63089a2f21de7313a15c5a3cf00efd",
     "inputs": [
       "/block/record"
     ],
     "part": "/block/block_hash",
-    "recomputed": "22aff8c1347ada55bd0e4d23b10f62acef0e242abfb810d0f7ec7b53c042822b",
+    "recomputed": "1b8a20b32a906869a67dfc5b3c56e6c4dc63089a2f21de7313a15c5a3cf00efd",
     "status": "pass"
   },
   {
     "construction": "inclusion",
-    "declared": "cd55d5c38d98ed85ee7c78a08bd536d193c304dc7ff7085ba97d814f398b092a",
+    "declared": "6aea5a5cc91e97161dbd9a39129fc9ab32760865a7800df1bfc2c57fa256b42f",
     "inputs": [
       "/subject/inclusion_proof",
       "/subject/record"
     ],
     "part": "/block/record/merkle_root",
-    "recomputed": "cd55d5c38d98ed85ee7c78a08bd536d193c304dc7ff7085ba97d814f398b092a",
+    "recomputed": "6aea5a5cc91e97161dbd9a39129fc9ab32760865a7800df1bfc2c57fa256b42f",
     "status": "pass"
   },
   {
     "construction": "epoch_hash",
-    "declared": "cfefb2cdae28fc7624138977a20ffd154fb27aa7852398897d68c61d065c086f",
+    "declared": "ce2507a76e47abaabcd059f36e5b227e2a6b2092f06d2368cbd3a4483e6daf51",
     "inputs": [
       "/commitments/stellar/epoch/record"
     ],
     "part": "/commitments/stellar/epoch/epoch_hash",
-    "recomputed": "cfefb2cdae28fc7624138977a20ffd154fb27aa7852398897d68c61d065c086f",
+    "recomputed": "ce2507a76e47abaabcd059f36e5b227e2a6b2092f06d2368cbd3a4483e6daf51",
     "status": "pass"
   },
   {
     "construction": "inclusion",
-    "declared": "83a12b838d7b7e52e4f375420eb55244816e4df7ae4757af8a9e053f9a688565",
+    "declared": "89a1eb470ff916cb20e5d8aaaaa8d49194cc926bc326962e3673b9f00feb4110",
     "inputs": [
       "/block/record",
       "/commitments/stellar/inclusion_proof"
     ],
     "part": "/commitments/stellar/epoch/record/merkle_root",
-    "recomputed": "83a12b838d7b7e52e4f375420eb55244816e4df7ae4757af8a9e053f9a688565",
+    "recomputed": "89a1eb470ff916cb20e5d8aaaaa8d49194cc926bc326962e3673b9f00feb4110",
     "status": "pass"
   },
   {
@@ -53,23 +53,23 @@
   },
   {
     "construction": "block_hash",
-    "declared": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "declared": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "inputs": [
       "/signing_key_event/block/record"
     ],
     "part": "/signing_key_event/block/block_hash",
-    "recomputed": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "recomputed": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "status": "pass"
   },
   {
     "construction": "handover",
-    "declared": "lGwR5OSy9L_PQXi4cA8jZCdM6wU-P4FVhtRa4WMVb3D04NTxq90SXJ_dLYETb5leVcMVCj9PTjYTVELk1Pm1AA",
+    "declared": "f-tRfzcMnMElUqyQFqRVkf2FCgZUO42n2rW0lL3s3VaB5yXivxaGlQC_6JXQ1w3c39uk7DSvMJOAHV_OWqCsAQ",
     "inputs": [
       "/signing_key_event/block/record/metadata/key_event",
       "/signing_key_event/block/record/metadata/key_event/previous_public_key"
     ],
     "part": "/signing_key_event/block/record/metadata/key_event/handover_signature",
-    "recomputed": "7d5ec839df0deaf94d8c33c2c88d9a97b34d2c301342d634d9cf59178a2b08e3",
+    "recomputed": "42d6fb6548970cb61c10e3131d732eba950f9ad903d04826986bb74d85721a7e",
     "status": "pass"
   },
   {
@@ -94,12 +94,12 @@
   },
   {
     "construction": "handover",
-    "declared": "5e6d728fd156c04e24c56fc19339506c85e0c497f295181812d35b5325528d31",
+    "declared": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
     "inputs": [
       "/signing_key_event/block/record/previous_block_hash"
     ],
     "part": "/signing_key_event/block/record/metadata/key_event/previous_block_hash",
-    "recomputed": "5e6d728fd156c04e24c56fc19339506c85e0c497f295181812d35b5325528d31",
+    "recomputed": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
     "status": "pass"
   },
   {
@@ -124,43 +124,43 @@
   },
   {
     "construction": "epoch_hash",
-    "declared": "488e6583a192071810724dd392b551c4ca119ca6688deb9034683eb42eba1364",
+    "declared": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
     "inputs": [
       "/signing_key_event/commitments/bitcoin/epoch/record"
     ],
     "part": "/signing_key_event/commitments/bitcoin/epoch/epoch_hash",
-    "recomputed": "488e6583a192071810724dd392b551c4ca119ca6688deb9034683eb42eba1364",
+    "recomputed": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
     "status": "pass"
   },
   {
     "construction": "inclusion",
-    "declared": "bc5d02c06782dc89c5f4a6810d7df4e3b9826a2943cb2f6fdf0f98bcec1c115b",
+    "declared": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
     "inputs": [
       "/signing_key_event/block/record",
       "/signing_key_event/commitments/bitcoin/inclusion_proof"
     ],
     "part": "/signing_key_event/commitments/bitcoin/epoch/record/merkle_root",
-    "recomputed": "bc5d02c06782dc89c5f4a6810d7df4e3b9826a2943cb2f6fdf0f98bcec1c115b",
+    "recomputed": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
     "status": "pass"
   },
   {
     "construction": "bitcoin",
-    "declared": "066ee8ed37e3b69aaef26bca28f2818674e61412e1be5bc8f17b0e4cc5971386",
+    "declared": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
     "inputs": [
       "/signing_key_event/commitments/bitcoin/txoutproof"
     ],
     "part": "/signing_key_event/commitments/bitcoin/header_hash",
-    "recomputed": "066ee8ed37e3b69aaef26bca28f2818674e61412e1be5bc8f17b0e4cc5971386",
+    "recomputed": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
     "status": "pass"
   },
   {
     "construction": "bitcoin",
-    "declared": "4d87e18e5001468c57b09db75f8db02875ac30e3c60aab947decf155472d9ac1",
+    "declared": "88bc85cd36a9afdc716f4119530edf862a00348bdd372534acdd31cad8c3b962",
     "inputs": [
       "/signing_key_event/commitments/bitcoin/txoutproof"
     ],
     "part": "/signing_key_event/commitments/bitcoin/header_merkle_root",
-    "recomputed": "4d87e18e5001468c57b09db75f8db02875ac30e3c60aab947decf155472d9ac1",
+    "recomputed": "88bc85cd36a9afdc716f4119530edf862a00348bdd372534acdd31cad8c3b962",
     "status": "pass"
   },
   {
@@ -185,33 +185,33 @@
   },
   {
     "construction": "bitcoin",
-    "declared": "64f4a3aa4f9d5c2f1c27d157bf4cd227e5790edf11439c5a7d230e41dc73cad9",
+    "declared": "f0c22df985ad1aa0c41b854d7a7c0563e56837ca6ae288cdd6c3899a272e07ee",
     "inputs": [
       "/signing_key_event/commitments/bitcoin/raw_transaction"
     ],
     "part": "/signing_key_event/commitments/bitcoin/transaction_hash",
-    "recomputed": "64f4a3aa4f9d5c2f1c27d157bf4cd227e5790edf11439c5a7d230e41dc73cad9",
+    "recomputed": "f0c22df985ad1aa0c41b854d7a7c0563e56837ca6ae288cdd6c3899a272e07ee",
     "status": "pass"
   },
   {
     "construction": "epoch_hash",
-    "declared": "488e6583a192071810724dd392b551c4ca119ca6688deb9034683eb42eba1364",
+    "declared": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
     "inputs": [
       "/signing_key_event/commitments/stellar/epoch/record"
     ],
     "part": "/signing_key_event/commitments/stellar/epoch/epoch_hash",
-    "recomputed": "488e6583a192071810724dd392b551c4ca119ca6688deb9034683eb42eba1364",
+    "recomputed": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
     "status": "pass"
   },
   {
     "construction": "inclusion",
-    "declared": "bc5d02c06782dc89c5f4a6810d7df4e3b9826a2943cb2f6fdf0f98bcec1c115b",
+    "declared": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
     "inputs": [
       "/signing_key_event/block/record",
       "/signing_key_event/commitments/stellar/inclusion_proof"
     ],
     "part": "/signing_key_event/commitments/stellar/epoch/record/merkle_root",
-    "recomputed": "bc5d02c06782dc89c5f4a6810d7df4e3b9826a2943cb2f6fdf0f98bcec1c115b",
+    "recomputed": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
     "status": "pass"
   },
   {
@@ -236,12 +236,12 @@
   },
   {
     "construction": "item_hash",
-    "declared": "c507dfa8ccaa44d3d48f6e5a1a6b3b374881c02b80857233234930c92af5aea9",
+    "declared": "9d213da91fd9ec4a3369af06c3b6e9c83913c85096b27de0d3d1dbcc9ea173f2",
     "inputs": [
       "/subject/record"
     ],
     "part": "/subject/item_hash",
-    "recomputed": "c507dfa8ccaa44d3d48f6e5a1a6b3b374881c02b80857233234930c92af5aea9",
+    "recomputed": "9d213da91fd9ec4a3369af06c3b6e9c83913c85096b27de0d3d1dbcc9ea173f2",
     "status": "pass"
   },
   {
@@ -256,12 +256,12 @@
   },
   {
     "construction": "witnesses",
-    "declared": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "declared": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "inputs": [
       "/witnesses/block/record"
     ],
     "part": "/subject/record/witness_hashes/block",
-    "recomputed": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "recomputed": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "status": "pass"
   },
   {
@@ -272,6 +272,16 @@
     ],
     "part": "/subject/record/witness_hashes/entropy_bitcoin",
     "recomputed": "c5e73cea68aaf7999c859639b8b7816f356be9b40d0ff8304b9001377ae040ca",
+    "status": "pass"
+  },
+  {
+    "construction": "witnesses",
+    "declared": "90fafb4cd2143eeab790271547f961154725f5df9b4b331d94790815a0569687",
+    "inputs": [
+      "/witnesses/entropy_drand"
+    ],
+    "part": "/subject/record/witness_hashes/entropy_drand",
+    "recomputed": "90fafb4cd2143eeab790271547f961154725f5df9b4b331d94790815a0569687",
     "status": "pass"
   },
   {
@@ -296,23 +306,23 @@
   },
   {
     "construction": "block_hash",
-    "declared": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "declared": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "inputs": [
       "/witnesses/block/record"
     ],
     "part": "/witnesses/block/block_hash",
-    "recomputed": "38029526ddf5d8904f2b325b2a31e628bd49ca8fd9a8b772acf9359633a25552",
+    "recomputed": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
     "status": "pass"
   },
   {
     "construction": "handover",
-    "declared": "lGwR5OSy9L_PQXi4cA8jZCdM6wU-P4FVhtRa4WMVb3D04NTxq90SXJ_dLYETb5leVcMVCj9PTjYTVELk1Pm1AA",
+    "declared": "f-tRfzcMnMElUqyQFqRVkf2FCgZUO42n2rW0lL3s3VaB5yXivxaGlQC_6JXQ1w3c39uk7DSvMJOAHV_OWqCsAQ",
     "inputs": [
       "/witnesses/block/record/metadata/key_event",
       "/witnesses/block/record/metadata/key_event/previous_public_key"
     ],
     "part": "/witnesses/block/record/metadata/key_event/handover_signature",
-    "recomputed": "7d5ec839df0deaf94d8c33c2c88d9a97b34d2c301342d634d9cf59178a2b08e3",
+    "recomputed": "42d6fb6548970cb61c10e3131d732eba950f9ad903d04826986bb74d85721a7e",
     "status": "pass"
   },
   {
@@ -337,12 +347,12 @@
   },
   {
     "construction": "handover",
-    "declared": "5e6d728fd156c04e24c56fc19339506c85e0c497f295181812d35b5325528d31",
+    "declared": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
     "inputs": [
       "/witnesses/block/record/previous_block_hash"
     ],
     "part": "/witnesses/block/record/metadata/key_event/previous_block_hash",
-    "recomputed": "5e6d728fd156c04e24c56fc19339506c85e0c497f295181812d35b5325528d31",
+    "recomputed": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
     "status": "pass"
   },
   {

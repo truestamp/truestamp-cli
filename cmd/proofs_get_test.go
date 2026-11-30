@@ -23,10 +23,10 @@ const (
 	rawProofPrefix = "/api/json/proof/raw/"
 	// soundItemCode is the item code vectors/item-codes.json gives the
 	// sound item, positive/item.proof.json.
-	soundItemCode = "WX495M26THGQBJ68"
+	soundItemCode = "1TQ3A92M2RM14M4G"
 	// soundItemHash is that item's recomputed item_hash, from the same
 	// file.
-	soundItemHash = "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c"
+	soundItemHash = "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d"
 )
 
 // servedBytes is a stand-in for the proof served in each constructions

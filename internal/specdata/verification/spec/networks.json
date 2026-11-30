@@ -4,6 +4,10 @@
     "testnet",
     "regtest"
   ],
+  "drand": [
+    "mainnet",
+    "testnet"
+  ],
   "stellar": [
     "public",
     "testnet"

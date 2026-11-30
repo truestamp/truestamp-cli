@@ -53,7 +53,7 @@ func readVector(t *testing.T, path string) []byte {
 // fetched as a block (the path names block).
 func TestCLI_ProofsGet_AnItemCodeIsAnItemWithNoRoundTrip(t *testing.T) {
 	sound := readVector(t, "positive/item.proof.json")
-	for _, typed := range []string{soundItemCode, "wx49-5m26-thgq-bj68", "WX49 5M26 THGQ BJ68", "wx495m26thgqbj68"} {
+	for _, typed := range []string{soundItemCode, "1tq3-a92m-2rm1-4m4g", "1TQ3 A92M 2RM1 4M4G", "1tq3a92m2rm14m4g"} {
 		url, resolves, others := appStandIn(t, itemResolution, sound)
 		stdout, stderr, exit := runCLI(t, "--base-url", url, "--api-key", "k", "proofs", "get", typed)
 		if exit != 0 || stdout != string(sound) {
@@ -119,7 +119,7 @@ func TestCLI_ProofsGet_AProofOfADifferentItemIsRefused(t *testing.T) {
 	}{
 		{"code to stdout", []string{soundItemCode}, byCode},
 		{"code to -o", []string{"-o", "out.json", soundItemCode}, byCode},
-		{"code to --to-file", []string{"--to-file", "wx49-5m26-thgq-bj68"}, byCode},
+		{"code to --to-file", []string{"--to-file", "1tq3-a92m-2rm1-4m4g"}, byCode},
 		{"hash to stdout", []string{"--type", "item", soundItemHash}, byHash},
 		{"hash to --to-file", []string{"--type", "item", "--to-file", soundItemHash}, byHash},
 		{"id to stdout", []string{"--type", "item", testItemID}, byID},
@@ -158,7 +158,7 @@ func TestCLI_ProofsGet_TheReceiptNamesTheItemByItsCode(t *testing.T) {
 		args []string
 		id   string
 	}{
-		{[]string{"--to-file", "wx495m26thgqbj68"}, ""},
+		{[]string{"--to-file", "1tq3a92m2rm14m4g"}, ""},
 		{[]string{"--type", "item", "--to-file", testItemID}, testItemID},
 	} {
 		url, _, _ := appStandIn(t, itemResolution, sound)
@@ -253,9 +253,9 @@ func TestCLI_ItemsGetAndUpdate_ResolveACodeOrHashByOneGet(t *testing.T) {
 		want []string
 	}{
 		{[]string{"items", "get", testItemID}, []string{get + testItemID}},
-		{[]string{"items", "get", "wx49-5m26-thgq-bj68"}, []string{get + soundItemCode}},
+		{[]string{"items", "get", "1tq3-a92m-2rm1-4m4g"}, []string{get + soundItemCode}},
 		{[]string{"items", "get", strings.ToUpper(soundItemHash)}, []string{get + soundItemHash}},
-		{[]string{"items", "update", "WX49_5M26_THGQ_BJ68", "--visibility", "public"}, []string{get + soundItemCode, patch}},
+		{[]string{"items", "update", "1TQ3_A92M_2RM1_4M4G", "--visibility", "public"}, []string{get + soundItemCode, patch}},
 		{[]string{"items", "update", soundItemHash, "--visibility", "public"}, []string{get + soundItemHash, patch}},
 		{[]string{"items", "update", testItemIDUpper, "--visibility", "public"}, []string{patch}},
 	} {
@@ -302,7 +302,7 @@ func TestCLI_ItemsUpdate_ByCodePatchesTheItemsUUIDv7(t *testing.T) {
 // differs only past the code's 75 bits passes); the update's GET sent
 // before its no-op check (a request is recorded).
 func TestCLI_ItemsGetAndUpdate_RefuseAnAnswerOfAnotherItem(t *testing.T) {
-	nearHash := soundItemHash[:63] + "d"
+	nearHash := soundItemHash[:63] + "e"
 	for _, tc := range []struct {
 		name, answer, ref, want string
 	}{

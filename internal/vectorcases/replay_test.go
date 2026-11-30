@@ -63,11 +63,12 @@ func TestReplay_KeyringReads(t *testing.T) {
 }
 
 // Every case's replay file loads with its case's sources, and every file
-// under corpus/replay/ is one case's: 87 files, 19 of them the sources-*
+// under corpus/replay/ is one case's: 93 files, 20 of them the sources-*
 // cases', which alone hold records with a source; two of them hold a
 // keyring read, each of www.truestamp.com, and no other does; and each
 // holds the identity read of every source of every Stellar and Bitcoin
-// network its case pins, as a commitment or an entropy pin, a named source's
+// network its case pins, as a commitment or an entropy pin, and none of
+// drand's, whose relays have no identity read, a named source's
 // under its name and a network's one source's under none, but the one read
 // SPEC.md section 13.2 excepts, that of the case whose point is a network
 // with no source, configuration-online-no_source-regtest's Bitcoin regtest,
@@ -111,6 +112,11 @@ func TestReplay_EveryCaseFileLoads(t *testing.T) {
 		}
 		for _, pins := range []map[string]string{c.Config.Networks.Commitment, c.Config.Networks.Entropy} {
 			for chain, network := range pins {
+				if chain == verifier.SourceDrand {
+					// A drand relay has no identity read (SPEC.md
+					// section 9), and its reads are held without one.
+					continue
+				}
 				names := []string{""}
 				if networkSources, ok := c.Config.Sources[chain][network]; ok {
 					names = networkSources.Sources
@@ -131,7 +137,7 @@ func TestReplay_EveryCaseFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != len(named) || len(named) != 87 || keyringReads != 2 || withSources != 19 {
+	if len(entries) != len(named) || len(named) != 93 || keyringReads != 2 || withSources != 20 {
 		t.Fatalf("%d files, %d named by cases, %d keyring reads, %d with sources", len(entries), len(named), keyringReads, withSources)
 	}
 	for _, entry := range entries {

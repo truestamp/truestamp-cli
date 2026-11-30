@@ -175,6 +175,7 @@ func TestChainAndSources_OfflineMessagesNameTheRead(t *testing.T) {
 	run.Config.Networks = specdata.NetworkPins{
 		Commitment: specdata.ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
 		Entropy:    specdata.ChainNetworks{Bitcoin: "mainnet", Stellar: "public"},
+		Drand:      "testnet",
 	}
 	Chain(run)
 	Sources(run)

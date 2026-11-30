@@ -170,7 +170,7 @@ func checkStellarCandidate(t *testing.T, c vectorcases.Case, r *verifier.Run, fi
 	}
 	var kept []verifier.RowCandidate
 	for _, candidate := range r.Candidates {
-		if candidate.Step == "SOURCES" {
+		if candidate.Step == "SOURCES" || candidate.Step == "DERIVE" {
 			continue
 		}
 		if candidate.Step != "CHAIN" || (candidate.Part != "/commitments/stellar" && candidate.Part != "/commitments/bitcoin") {

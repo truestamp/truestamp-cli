@@ -9,7 +9,9 @@
 // Each entropy object P carries, /subject/entropy in an entropy type, each
 // /witnesses/entropy_X in an item and each /observations/entropy_X/entropy
 // in a beacon, gets one row, at its pointer, in document order, whether or
-// not a read is made. An object is read only when its entropy_hash was
+// not a read is made, but a drand object: the CLI checks it by the
+// signature method of SPEC.md section 6.5, at DERIVE (derive_drand.go), so
+// SOURCES makes no drand read and reports no row for it. An object is read only when its entropy_hash was
 // recomputed and matched at DERIVE: a DERIVE row at the part that compares
 // it passed, /subject/record/entropy_hash in an entropy type,
 // /observations/entropy_X/record/entropy_hash in a beacon and LINK_WITNESS's
@@ -186,7 +188,7 @@ func matchedAtDerive(run *Run, e entropyEntry) bool {
 
 // sourcesOpen is SOURCES under an open gate (see the file's doc).
 func sourcesOpen(run *Run) {
-	objects := entropyObjects(run.Proof)
+	objects := readObjects(run.Proof)
 	SortBy(objects, func(o layoutNode) Pointer { return o.at })
 	entries := make([]entropyEntry, 0, len(objects))
 	for _, object := range objects {

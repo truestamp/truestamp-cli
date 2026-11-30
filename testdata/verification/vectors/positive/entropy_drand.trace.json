@@ -1,0 +1,328 @@
+[
+  {
+    "construction": "block_hash",
+    "declared": "a91fba09c5ae02284d32c21156886d5008d7baf06b80329aea7963cd4c5d43f3",
+    "inputs": [
+      "/block/record"
+    ],
+    "part": "/block/block_hash",
+    "recomputed": "a91fba09c5ae02284d32c21156886d5008d7baf06b80329aea7963cd4c5d43f3",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": "5f97af397e6c4971260fdc5917d49388e52e913fe6080e956a9e83900d0eddfc",
+    "inputs": [
+      "/subject/inclusion_proof",
+      "/subject/record"
+    ],
+    "part": "/block/record/merkle_root",
+    "recomputed": "5f97af397e6c4971260fdc5917d49388e52e913fe6080e956a9e83900d0eddfc",
+    "status": "pass"
+  },
+  {
+    "construction": "epoch_hash",
+    "declared": "3abefdfe64dade7169b35eb2e0b0763ca10fb1b6b25e4a5a6d8be4f66879f01e",
+    "inputs": [
+      "/commitments/bitcoin/epoch/record"
+    ],
+    "part": "/commitments/bitcoin/epoch/epoch_hash",
+    "recomputed": "3abefdfe64dade7169b35eb2e0b0763ca10fb1b6b25e4a5a6d8be4f66879f01e",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": "47b4fc2f201f6f4dc8808cf7ae64b1efb72b8a65e79f052b081c1e31f3513264",
+    "inputs": [
+      "/block/record",
+      "/commitments/bitcoin/inclusion_proof"
+    ],
+    "part": "/commitments/bitcoin/epoch/record/merkle_root",
+    "recomputed": "47b4fc2f201f6f4dc8808cf7ae64b1efb72b8a65e79f052b081c1e31f3513264",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "7bfd73088fbfc81be4798524d5dd427d82d52f8d7de94d50da9ebece1ea4dd94",
+    "inputs": [
+      "/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/commitments/bitcoin/header_hash",
+    "recomputed": "7bfd73088fbfc81be4798524d5dd427d82d52f8d7de94d50da9ebece1ea4dd94",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "b8fe083e67899abdb54d39fa329c5dcbb8a27d38426cfcdd69ceede4584e7593",
+    "inputs": [
+      "/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/commitments/bitcoin/header_merkle_root",
+    "recomputed": "b8fe083e67899abdb54d39fa329c5dcbb8a27d38426cfcdd69ceede4584e7593",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "2026-09-26T01:48:00Z",
+    "inputs": [
+      "/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/commitments/bitcoin/header_time",
+    "recomputed": "2026-09-26T01:48:00Z",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": 3,
+    "inputs": [
+      "/commitments/bitcoin/epoch/record/leaf_count"
+    ],
+    "part": "/commitments/bitcoin/inclusion_proof/tree_size",
+    "recomputed": 3,
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "daf3da5b68a228cb0c8118b81c5bd727877b2cb98e2081482e30d6c2900b0f06",
+    "inputs": [
+      "/commitments/bitcoin/raw_transaction"
+    ],
+    "part": "/commitments/bitcoin/transaction_hash",
+    "recomputed": "daf3da5b68a228cb0c8118b81c5bd727877b2cb98e2081482e30d6c2900b0f06",
+    "status": "pass"
+  },
+  {
+    "construction": "epoch_hash",
+    "declared": "3abefdfe64dade7169b35eb2e0b0763ca10fb1b6b25e4a5a6d8be4f66879f01e",
+    "inputs": [
+      "/commitments/stellar/epoch/record"
+    ],
+    "part": "/commitments/stellar/epoch/epoch_hash",
+    "recomputed": "3abefdfe64dade7169b35eb2e0b0763ca10fb1b6b25e4a5a6d8be4f66879f01e",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": "47b4fc2f201f6f4dc8808cf7ae64b1efb72b8a65e79f052b081c1e31f3513264",
+    "inputs": [
+      "/block/record",
+      "/commitments/stellar/inclusion_proof"
+    ],
+    "part": "/commitments/stellar/epoch/record/merkle_root",
+    "recomputed": "47b4fc2f201f6f4dc8808cf7ae64b1efb72b8a65e79f052b081c1e31f3513264",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": 3,
+    "inputs": [
+      "/commitments/stellar/epoch/record/leaf_count"
+    ],
+    "part": "/commitments/stellar/inclusion_proof/tree_size",
+    "recomputed": 3,
+    "status": "pass"
+  },
+  {
+    "construction": "block_hash",
+    "declared": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
+    "inputs": [
+      "/signing_key_event/block/record"
+    ],
+    "part": "/signing_key_event/block/block_hash",
+    "recomputed": "0d271b3d312fd61bc76d2833009bb69a554a1baa663e440300fde29db2e7953a",
+    "status": "pass"
+  },
+  {
+    "construction": "handover",
+    "declared": "f-tRfzcMnMElUqyQFqRVkf2FCgZUO42n2rW0lL3s3VaB5yXivxaGlQC_6JXQ1w3c39uk7DSvMJOAHV_OWqCsAQ",
+    "inputs": [
+      "/signing_key_event/block/record/metadata/key_event",
+      "/signing_key_event/block/record/metadata/key_event/previous_public_key"
+    ],
+    "part": "/signing_key_event/block/record/metadata/key_event/handover_signature",
+    "recomputed": "42d6fb6548970cb61c10e3131d732eba950f9ad903d04826986bb74d85721a7e",
+    "status": "pass"
+  },
+  {
+    "construction": "handover",
+    "declared": 5,
+    "inputs": [
+      "/signing_key_event/block/record/height"
+    ],
+    "part": "/signing_key_event/block/record/metadata/key_event/height",
+    "recomputed": 5,
+    "status": "pass"
+  },
+  {
+    "construction": "key_event",
+    "declared": "fbd680e8",
+    "inputs": [
+      "/signing_key_event/block/record/metadata/key_event/public_key"
+    ],
+    "part": "/signing_key_event/block/record/metadata/key_event/key_id",
+    "recomputed": "fbd680e8",
+    "status": "pass"
+  },
+  {
+    "construction": "handover",
+    "declared": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
+    "inputs": [
+      "/signing_key_event/block/record/previous_block_hash"
+    ],
+    "part": "/signing_key_event/block/record/metadata/key_event/previous_block_hash",
+    "recomputed": "6c89b7ca881819a19fc7c556a22e3709f39fc8ff6c5e29cbbe0ca2ac71fb20db",
+    "status": "pass"
+  },
+  {
+    "construction": "handover",
+    "declared": "9602c03e",
+    "inputs": [
+      "/signing_key_event/block/record/metadata/key_event/previous_public_key"
+    ],
+    "part": "/signing_key_event/block/record/metadata/key_event/previous_key_id",
+    "recomputed": "9602c03e",
+    "status": "pass"
+  },
+  {
+    "construction": "key_event",
+    "declared": "fbd680e8",
+    "inputs": [
+      "/signing_key_event/block/record/metadata/key_event/public_key"
+    ],
+    "part": "/signing_key_event/block/record/signing_key_id",
+    "recomputed": "fbd680e8",
+    "status": "pass"
+  },
+  {
+    "construction": "epoch_hash",
+    "declared": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/epoch/record"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/epoch/epoch_hash",
+    "recomputed": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
+    "inputs": [
+      "/signing_key_event/block/record",
+      "/signing_key_event/commitments/bitcoin/inclusion_proof"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/epoch/record/merkle_root",
+    "recomputed": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/header_hash",
+    "recomputed": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "88bc85cd36a9afdc716f4119530edf862a00348bdd372534acdd31cad8c3b962",
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/header_merkle_root",
+    "recomputed": "88bc85cd36a9afdc716f4119530edf862a00348bdd372534acdd31cad8c3b962",
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "2026-09-26T01:52:00Z",
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/txoutproof"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/header_time",
+    "recomputed": "2026-09-26T01:52:00Z",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": 3,
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/epoch/record/leaf_count"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/inclusion_proof/tree_size",
+    "recomputed": 3,
+    "status": "pass"
+  },
+  {
+    "construction": "bitcoin",
+    "declared": "f0c22df985ad1aa0c41b854d7a7c0563e56837ca6ae288cdd6c3899a272e07ee",
+    "inputs": [
+      "/signing_key_event/commitments/bitcoin/raw_transaction"
+    ],
+    "part": "/signing_key_event/commitments/bitcoin/transaction_hash",
+    "recomputed": "f0c22df985ad1aa0c41b854d7a7c0563e56837ca6ae288cdd6c3899a272e07ee",
+    "status": "pass"
+  },
+  {
+    "construction": "epoch_hash",
+    "declared": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
+    "inputs": [
+      "/signing_key_event/commitments/stellar/epoch/record"
+    ],
+    "part": "/signing_key_event/commitments/stellar/epoch/epoch_hash",
+    "recomputed": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
+    "inputs": [
+      "/signing_key_event/block/record",
+      "/signing_key_event/commitments/stellar/inclusion_proof"
+    ],
+    "part": "/signing_key_event/commitments/stellar/epoch/record/merkle_root",
+    "recomputed": "cc958381313232139118d055215f762739c4e7fdef4d120560a5ce2929b0d31e",
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": 3,
+    "inputs": [
+      "/signing_key_event/commitments/stellar/epoch/record/leaf_count"
+    ],
+    "part": "/signing_key_event/commitments/stellar/inclusion_proof/tree_size",
+    "recomputed": 3,
+    "status": "pass"
+  },
+  {
+    "construction": "inclusion",
+    "declared": 4,
+    "inputs": [
+      "/block/record/leaf_count"
+    ],
+    "part": "/subject/inclusion_proof/tree_size",
+    "recomputed": 4,
+    "status": "pass"
+  },
+  {
+    "construction": "observation_hash",
+    "declared": "0ea1fef406769b80a1f91ad329c7a70335dbf7550c84bfcd3ae7fd421e31424c",
+    "inputs": [
+      "/subject/record"
+    ],
+    "part": "/subject/observation_hash",
+    "recomputed": "0ea1fef406769b80a1f91ad329c7a70335dbf7550c84bfcd3ae7fd421e31424c",
+    "status": "pass"
+  },
+  {
+    "construction": "entropy_hash",
+    "declared": "90fafb4cd2143eeab790271547f961154725f5df9b4b331d94790815a0569687",
+    "inputs": [
+      "/subject/entropy"
+    ],
+    "part": "/subject/record/entropy_hash",
+    "recomputed": "90fafb4cd2143eeab790271547f961154725f5df9b4b331d94790815a0569687",
+    "status": "pass"
+  }
+]

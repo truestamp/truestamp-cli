@@ -60,6 +60,31 @@ func TestRenderReport_EachSourceAnEdgeRestsOn(t *testing.T) {
 	}
 }
 
+// An edge of the basis drand_round_signed, a drand signature this run
+// verified, rests on no read, so its text names the chain that signed it,
+// as SPEC.md section 11.5 words it, and no source: "signed by drand
+// <network>, verified in this run against its pinned key"; offline too,
+// where it is the one edge, the run of the sound entropy_drand proof shows
+// it. Mutant killed: edgeText naming the edge's sources for a drand edge
+// (the text reads "(drand_round_signed, )").
+func TestRenderReport_ADrandEdgeNamesItsChain(t *testing.T) {
+	c := vectorCase(t, "sound-entropy_drand")
+	cfg, err := verifier.NewConfig(c.Config.Environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Keyring = verifier.KeyringSource{Kind: verifier.SourceFile, Path: testKeyring()}
+	o := verifier.Verify(cfg, func() ([]byte, error) { return strictjson.ReadFile(c.ProofPath()) })
+	if o.Err != nil || o.Report == nil {
+		t.Fatalf("Verify: %+v", o)
+	}
+	text := rendered(o.Report)
+	want := "Submitted after:  2026-09-26T01:45:09Z (drand_round_signed, signed by drand testnet, verified in this run against its pinned key)\n"
+	if !strings.Contains(text, want) || strings.Contains(text, "drand_round_signed, )") {
+		t.Errorf("the drand edge's line is not %q:\n%s", want, text)
+	}
+}
+
 // Two sources of one network on one scheme, host and port, which a report
 // shows alike, are told apart in the edge's text by their places in the
 // network's order (SPEC.md section 11.5), and a source that is its
@@ -145,6 +170,7 @@ func replayOutcome(t *testing.T, id string, expected *string) verifier.Outcome {
 	cfg.Networks = specdata.NetworkPins{
 		Commitment: specdata.ChainNetworks{Bitcoin: pins.Commitment["bitcoin"], Stellar: pins.Commitment["stellar"]},
 		Entropy:    specdata.ChainNetworks{Bitcoin: pins.Entropy["bitcoin"], Stellar: pins.Entropy["stellar"]},
+		Drand:      pins.Entropy["drand"],
 	}
 	cfg.Online, cfg.ExpectedHash = true, expected
 	cfg.Keyring = verifier.KeyringSource{Kind: verifier.SourceFile, Path: testKeyring()}

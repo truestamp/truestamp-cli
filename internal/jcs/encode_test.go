@@ -152,7 +152,7 @@ func signatureCovers(t *testing.T, prefix byte, envelope map[string]any) bool {
 	return ed25519.Verify(key, sum[:], sig)
 }
 
-// Every sameness-* case (38, SPEC.md section 13.3) reads to the JCS that
+// Every sameness-* case (41, SPEC.md section 13.3) reads to the JCS that
 // was signed: each reformatted sound proof reads to exactly its sound
 // proof's served bytes, and every one's signature covers JCS of its parsed
 // proof. Mutant killed: hex4 reading a lowercase hex digit without its
@@ -198,8 +198,8 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 			t.Errorf("%s: JCS of the envelope differs from %s", c.ID, sound)
 		}
 	}
-	if count != 38 || reformatted != 12 {
-		t.Fatalf("sameness cases = %d (%d reformatted), want 38 (12)", count, reformatted)
+	if count != 41 || reformatted != 13 {
+		t.Fatalf("sameness cases = %d (%d reformatted), want 41 (13)", count, reformatted)
 	}
 }
 
@@ -238,7 +238,7 @@ func TestEncode_EverySignedCaseReadsToItsM(t *testing.T) {
 	}
 
 	sound, err := filepath.Glob(vectorcases.Path("positive/*.proof.json"))
-	if err != nil || len(sound) != 11 {
+	if err != nil || len(sound) != 12 {
 		t.Fatalf("positive proofs = %d (%v)", len(sound), err)
 	}
 	for _, name := range sound {

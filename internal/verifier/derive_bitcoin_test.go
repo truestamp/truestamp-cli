@@ -308,7 +308,7 @@ func TestBitcoinEvidence_TheEightChecksOfAnEntry(t *testing.T) {
 // each part's checks in its own order, for every positive proof: exactly
 // recordChecks, bitcoinEvidenceChecks and linkChecks concatenated, the
 // records and links never empty, and eight Bitcoin checks for each of the
-// 19 Bitcoin entries the proofs carry. The engine's stable sort hides this
+// 21 Bitcoin entries the proofs carry. The engine's stable sort hides this
 // order wherever the parts differ, which they do between the three, so the
 // checks are compared before it. Mutants killed: deriveChecks giving the
 // Bitcoin evidence after the links, or before the records.
@@ -345,8 +345,8 @@ func TestDerive_TheChecksAreTheRecordsThenTheBitcoinEvidenceThenTheLinks(t *test
 			t.Errorf("%s: deriveChecks\n  %s\nwant\n  %s", name, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 		}
 	}
-	if withEvidence != 19 {
-		t.Fatalf("the positive proofs carry %d Bitcoin entries, want 19", withEvidence)
+	if withEvidence != 21 {
+		t.Fatalf("the positive proofs carry %d Bitcoin entries, want 21", withEvidence)
 	}
 }
 

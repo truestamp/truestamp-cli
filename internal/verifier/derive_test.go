@@ -59,7 +59,7 @@ func deriveRunBy(proof map[string]any, key [32]byte, attribution string) *Run {
 		rows = append(rows, PassRow(step, nil, "held", nil))
 	}
 	typ, _ := proof["type"].(string)
-	return &Run{Proof: proof, PublicKey: key, Attribution: attribution, Type: typ, Rows: rows}
+	return &Run{Proof: proof, PublicKey: key, Attribution: attribution, Type: typ, Rows: rows, Drand: vectorDrand}
 }
 
 // derived is the run of proof after DERIVE.
@@ -167,12 +167,13 @@ func levels(positions []inclusionAt) []string {
 }
 
 // untracedRow reports whether a DERIVE row gives no trace row (SPEC.md
-// section 10.6): a check of a key's bytes, or a row of the Bitcoin
-// evidence at a raw_transaction or a txoutproof, whose parts are PREIMAGE,
-// or a row of LINK_HEAD, LINK_KEY_EVENT or LINK_CHAIN_ORDER.
+// section 10.6): a check of a key's bytes, a row of the Bitcoin evidence at
+// a raw_transaction or a txoutproof, or a drand signature's row, whose
+// parts are PREIMAGE, or a row of LINK_HEAD, LINK_KEY_EVENT or
+// LINK_CHAIN_ORDER.
 func untracedRow(row Row) bool {
 	construction := row.Values["construction"]
-	return construction == "height" || construction == "chain_order" || strings.HasSuffix(*row.Part, "/key_event/public_key") ||
+	return construction == "height" || construction == "chain_order" || construction == drandRow || strings.HasSuffix(*row.Part, "/key_event/public_key") ||
 		strings.HasSuffix(*row.Part, "/bitcoin/raw_transaction") || strings.HasSuffix(*row.Part, "/bitcoin/txoutproof")
 }
 
@@ -592,8 +593,11 @@ func TestDerive_Rule5_AnEndedRunIsPassedThrough(t *testing.T) {
 
 // Rule 6: no value the proof carries is ever an edge. DERIVE draws none: a
 // run past it differs from the run before only by its DERIVE rows, its
-// trace and the external gate it decides when it ends (SPEC.md section
-// 10.2), here prior_failure, since a check fails, and it does not end.
+// trace, the external gate it decides when it ends (SPEC.md section 10.2),
+// here prior_failure, since a check fails, and the candidate of its drand
+// row, the round time of the drand witness, computed from the pinned
+// chain for a round whose signature it verified (sections 6.5 and 10.6,
+// rule 4), never a time the proof carries; and it does not end.
 // Mutants killed: Derive ending the run at a failing row (the run ends,
 // with skip rows); Derive giving the run its type from P (a run that held
 // none takes one); Derive leaving the gate undecided (the gate is "").
@@ -608,7 +612,11 @@ func TestDerive_Rule6_DeriveSetsOnlyItsRowsAndTrace(t *testing.T) {
 		t.Fatalf("failing %q", failing(run))
 	}
 	after := *run
-	after.Rows, after.Trace, after.ExternalGate = after.Rows[:len(before.Rows)], nil, ""
+	after.Rows, after.Trace, after.ExternalGate, after.Candidates = after.Rows[:len(before.Rows)], nil, "", nil
+	if len(run.Candidates) != 1 || run.Candidates[0].Step != deriveStep || run.Candidates[0].Candidate.Basis != drandSignedBasis ||
+		run.Candidates[0].Part != "/witnesses/entropy_drand/payload/signature" {
+		t.Fatalf("DERIVE's candidates %+v, want the drand witness's", run.Candidates)
+	}
 	if !reflect.DeepEqual(after, before) || run.Ended || run.ExternalGate != ExternalGatePriorFailure {
 		t.Fatalf("DERIVE changed more than its rows and trace: ended %v, %+v", run.Ended, after)
 	}
@@ -733,7 +741,7 @@ func TestDerive_TheEngine(t *testing.T) {
 }
 
 // A comparison holds only between two equal strings, two equal numbers or
-// two nulls (SPEC.md section 10.2, step 9); a check may name only the 14
+// two nulls (SPEC.md section 10.2, step 9); a check may name only the 15
 // rows of SPEC.md sections 10.2, step 9, and 10.3, each a row of every
 // accepted constructions text. Mutants killed: sameValue holding for the
 // number 0 and the string "0" (fmt.Sprint equality); equalCheck accepting
@@ -774,11 +782,11 @@ func TestDerive_ComparisonsAndConstructionNames(t *testing.T) {
 				t.Errorf("%s has no row %s", filepath.Base(path), name)
 			}
 		}
-		if len(rows) != 28 {
-			t.Errorf("%s has %d rows, SPEC.md section 7.3's text 28", filepath.Base(path), len(rows))
+		if len(rows) != 29 {
+			t.Errorf("%s has %d rows, SPEC.md section 7.3's text 29", filepath.Base(path), len(rows))
 		}
 	}
-	if len(deriveConstructions) != 14 || !slices.IsSorted(deriveConstructions) {
+	if len(deriveConstructions) != 15 || !slices.IsSorted(deriveConstructions) {
 		t.Fatalf("deriveConstructions %q", deriveConstructions)
 	}
 }

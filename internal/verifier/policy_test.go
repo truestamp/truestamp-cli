@@ -14,7 +14,7 @@ import (
 )
 
 // Step 8, POLICY (SPEC.md sections 9 and 10.2), on every network member of
-// the 11 positive proofs, beside the vectors' own cases in
+// the 12 positive proofs, beside the vectors' own cases in
 // internal/vectorcases' runner: one row for each network member, in
 // document order; each network changed fails at exactly its own row, and
 // each pin changed fails exactly the rows it governs; a failure does not
@@ -70,16 +70,22 @@ func pinsOfProof(t *testing.T, proof map[string]any) specdata.NetworkPins {
 	return pins
 }
 
-// pinFor returns the pin of kind for chain, read here without pinNetwork.
+// pinFor returns the pin of kind for chain, read here without pinNetwork:
+// drand's is its entropy pin alone.
 func pinFor(pins specdata.NetworkPins, kind, chain string) string {
 	return map[string]string{
 		PinCommitment + " " + ChainBitcoin: pins.Commitment.Bitcoin, PinCommitment + " " + ChainStellar: pins.Commitment.Stellar,
 		PinEntropy + " " + ChainBitcoin: pins.Entropy.Bitcoin, PinEntropy + " " + ChainStellar: pins.Entropy.Stellar,
+		PinEntropy + " " + SourceDrand: pins.Drand,
 	}[kind+" "+chain]
 }
 
 // setPin sets the pin of kind for chain.
 func setPin(pins *specdata.NetworkPins, kind, chain, network string) {
+	if chain == SourceDrand {
+		pins.Drand = network
+		return
+	}
 	networks := &pins.Commitment
 	if kind == PinEntropy {
 		networks = &pins.Entropy
@@ -113,8 +119,8 @@ func policyRows(proof map[string]any, pins specdata.NetworkPins) []Row {
 // The positive proofs are consistent, one network for each pin, and POLICY
 // gives one pass row for each network member, in document order, under the
 // pins they name; the rows cover the commitments at both positions, every
-// entropy object of a Stellar or Bitcoin source and genesis.bitcoin at
-// every block position. Mutants killed: Policy leaving its rows in the
+// entropy object of a Stellar, Bitcoin or drand source and genesis.bitcoin
+// at every block position. Mutants killed: Policy leaving its rows in the
 // layout's order (a beacon's /observations rows come after
 // /signing_key_event's); genesisBitcoin left out of policyComparisons (the
 // genesis rows are missing); entropyObjects skipping /observations (a
@@ -145,6 +151,7 @@ func TestPolicy_OneRowForEachNetworkInDocumentOrder(t *testing.T) {
 		"/signing_key_event/commitments/bitcoin/network", "/signing_key_event/commitments/stellar/network",
 		"/subject/entropy/network", "/witnesses/entropy_bitcoin/network", "/witnesses/entropy_stellar/network",
 		"/observations/entropy_bitcoin/entropy/network", "/observations/entropy_stellar/entropy/network",
+		"/witnesses/entropy_drand/network", "/observations/entropy_drand/entropy/network",
 		"/block/record/metadata/genesis/bitcoin/network", "/witnesses/block/record/metadata/genesis/bitcoin/network",
 		"/signing_key_event/block/record/metadata/genesis/bitcoin/network",
 	} {
@@ -218,7 +225,8 @@ func TestPolicy_EachPositionEqualDifferentOrAbsentUnderEachEnvironment(t *testin
 
 // A pin changed fails exactly the rows it governs: a chain's commitment
 // pin its commitment entries and, for Bitcoin, each genesis.bitcoin; a
-// source's entropy pin its entropy objects; never another. Mutant killed:
+// source's entropy pin its entropy objects, drand's among them; never
+// another. Mutant killed:
 // pinNetwork reading the entropy pins for a commitment of Stellar (the
 // Stellar commitment rows follow the entropy pin).
 func TestPolicy_APinChangedFailsExactlyTheRowsItGoverns(t *testing.T) {
@@ -227,7 +235,10 @@ func TestPolicy_APinChangedFailsExactlyTheRowsItGoverns(t *testing.T) {
 		proof := proofs[name]
 		own := pinsOfProof(t, proof)
 		for _, kind := range []string{PinCommitment, PinEntropy} {
-			for _, chain := range chains {
+			for _, chain := range append(slices.Clone(chains), SourceDrand) {
+				if kind == PinCommitment && chain == SourceDrand {
+					continue
+				}
 				pins := own
 				setPin(&pins, kind, chain, otherNetwork(chain, pinFor(own, kind, chain)))
 				for i, row := range policyRows(proof, pins) {
@@ -250,9 +261,13 @@ func TestPolicy_APinChangedFailsExactlyTheRowsItGoverns(t *testing.T) {
 func TestPolicy_UnderStagingBitcoinCommitsToRegtestAndReadsEntropyFromMainnet(t *testing.T) {
 	item := positiveProofs(t)["item"]
 	pins, _ := specdata.DefaultNetworkPins("staging")
-	if pins.Commitment.Bitcoin != "regtest" || pins.Entropy.Bitcoin != "mainnet" {
+	if pins.Commitment.Bitcoin != "regtest" || pins.Entropy.Bitcoin != "mainnet" || pins.Drand != "mainnet" {
 		t.Fatalf("staging's pins: %+v", pins)
 	}
+	// The item's drand witness is a round of drand testnet, which staging
+	// does not pin; this test is of Bitcoin's pins, so its drand pin is the
+	// witness's.
+	pins.Drand = "testnet"
 	witness := Pointer{Name("witnesses"), Name("entropy_bitcoin"), Name("network")}
 	var failing []string
 	for _, row := range policyRows(item, pins) {
@@ -308,7 +323,8 @@ func TestPolicy_AFailureDoesNotEndTheRun(t *testing.T) {
 // option a run takes given (--offline, the keyring options, the source
 // options) and with every variable and configuration key that might name a
 // pin set (network, networks, pins, the commitment and entropy pins by
-// chain), the run's pins are the row of spec/network-pins.json for its E_v.
+// chain, the drand entropy pin), the run's pins are the row of
+// spec/network-pins.json for its E_v.
 // And the non-test files of the module refer to the member exactly where
 // networksReviewed lists, so a new reference, a read, a write or its
 // address taken, fails until someone has reviewed it and listed it. The
@@ -325,7 +341,8 @@ func TestPins_NoFlagKeyOrVariableReachesConfigNetworks(t *testing.T) {
 	clearTruestampEnv(t)
 	for _, variable := range []string{"TRUESTAMP_NETWORK", "TRUESTAMP_NETWORKS", "TRUESTAMP_VERIFY_NETWORK", "TRUESTAMP_VERIFY_NETWORKS",
 		"TRUESTAMP_VERIFY_PINS", "TRUESTAMP_VERIFY_NETWORKS_COMMITMENT_BITCOIN", "TRUESTAMP_VERIFY_NETWORKS_ENTROPY_STELLAR",
-		"TRUESTAMP_VERIFY_COMMITMENT_BITCOIN", "TRUESTAMP_VERIFY_ENTROPY_BITCOIN", "TRUESTAMP_BITCOIN_NETWORK", "TRUESTAMP_STELLAR_NETWORK"} {
+		"TRUESTAMP_VERIFY_COMMITMENT_BITCOIN", "TRUESTAMP_VERIFY_ENTROPY_BITCOIN", "TRUESTAMP_BITCOIN_NETWORK", "TRUESTAMP_STELLAR_NETWORK",
+		"TRUESTAMP_VERIFY_NETWORKS_ENTROPY_DRAND", "TRUESTAMP_VERIFY_ENTROPY_DRAND", "TRUESTAMP_DRAND_NETWORK", "TRUESTAMP_VERIFY_DRAND"} {
 		t.Setenv(variable, "testnet")
 	}
 	toml := `network = "testnet"
@@ -343,7 +360,11 @@ stellar = "public"
 
 [verify.networks.entropy]
 bitcoin = "testnet"
+drand = "testnet"
 stellar = "public"
+
+[verify.drand]
+network = "testnet"
 `
 	for _, environment := range specdata.Environments() {
 		args := []string{"--offline", "--environment", environment, "--no-keyring",
@@ -362,13 +383,18 @@ stellar = "public"
 
 // networksReviewed are the non-test references to Config's Networks
 // member, one for each, by file and function, sorted: NewConfig sets it,
-// from E_v's row; Validate reads each of its four pins; and pinNetwork
-// reads the commitment or the entropy pins, for POLICY and for the
-// sources of an online run.
+// from E_v's row; Validate reads each of its five pins; Configure reads
+// the drand entropy pin, whose chain it loads; policyRow reads the drand
+// entropy pin, for a drand object's row; and pinNetwork reads the
+// commitment or the entropy pins, for POLICY and for the sources of an
+// online run.
 var networksReviewed = []string{
 	"internal/verifier/config.go NewConfig",
 	"internal/verifier/config.go Validate", "internal/verifier/config.go Validate",
 	"internal/verifier/config.go Validate", "internal/verifier/config.go Validate",
+	"internal/verifier/config.go Validate",
+	"internal/verifier/gate.go Configure",
+	"internal/verifier/policy.go policyRow",
 	"internal/verifier/sources.go pinNetwork", "internal/verifier/sources.go pinNetwork",
 }
 

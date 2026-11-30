@@ -785,14 +785,16 @@ func TestSources_TheRunRecordsEachSource(t *testing.T) {
 }
 
 // The compiled-in defaults are one for each network of spec/networks.json
-// but regtest, a Horizon server for Stellar's and an Esplora server for
-// Bitcoin's, each on https and pinned to its own network. Mutant killed: a
-// default for regtest.
+// but regtest and drand's, a Horizon server for Stellar's and an Esplora
+// server for Bitcoin's, each on https and pinned to its own network; drand's
+// relays are read only by a verifier of the read method of SPEC.md section
+// 6.5, and this one uses the signature method. Mutants killed: a default
+// for regtest; a default for a drand network.
 func TestSources_EveryNetworkButRegtestHasADefault(t *testing.T) {
 	for chain, networks := range specdata.Networks() {
 		for _, network := range networks {
 			s, ok := DefaultSource(chain, network)
-			if ok != (network != "regtest") {
+			if ok != (network != "regtest" && chain != SourceDrand) {
 				t.Errorf("%s %s: a default %v", chain, network, ok)
 			}
 			if ok && (s.Chain != chain || s.Network != network || s.Provider.Chain() != chain || !strings.HasPrefix(s.URL, "https://") || checkSource(s) != nil) {

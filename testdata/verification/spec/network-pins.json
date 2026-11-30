@@ -6,6 +6,7 @@
     },
     "entropy": {
       "bitcoin": "mainnet",
+      "drand": "mainnet",
       "stellar": "testnet"
     }
   },
@@ -16,6 +17,7 @@
     },
     "entropy": {
       "bitcoin": "mainnet",
+      "drand": "mainnet",
       "stellar": "public"
     }
   },
@@ -26,6 +28,7 @@
     },
     "entropy": {
       "bitcoin": "mainnet",
+      "drand": "mainnet",
       "stellar": "testnet"
     }
   },
@@ -36,6 +39,7 @@
     },
     "entropy": {
       "bitcoin": "regtest",
+      "drand": "testnet",
       "stellar": "testnet"
     }
   }

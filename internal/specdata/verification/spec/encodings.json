@@ -13,6 +13,9 @@
     "decodes_to_octets": 64,
     "pattern": "[A-Za-z0-9_-]{85}[AQgw]"
   },
+  "DRANDSIG": {
+    "pattern": "[0-9a-f]{96}"
+  },
   "ENV": {
     "values": [
       "dev",
@@ -46,6 +49,10 @@
         "mainnet",
         "testnet",
         "regtest"
+      ],
+      "drand": [
+        "mainnet",
+        "testnet"
       ],
       "stellar": [
         "public",

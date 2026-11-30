@@ -127,6 +127,7 @@ func entropyRun(t *testing.T, proof map[string]any, stellar, bitcoin string, set
 	run.Config.Networks = specdata.NetworkPins{
 		Commitment: specdata.ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
 		Entropy:    specdata.ChainNetworks{Bitcoin: bitcoin, Stellar: stellar},
+		Drand:      "testnet",
 	}
 	run.Config.ReadChain = stand.reader
 	run.SourceSets = sets
@@ -152,7 +153,7 @@ func stellarSetOn(policy SourcePolicy, network string, names ...string) SourceSe
 // source bitcoin of regtest, and gives their sets under first.
 func soundSources(t *testing.T, proof map[string]any, stand *chainStandIn) []SourceSet {
 	t.Helper()
-	for _, object := range entropyObjects(proof) {
+	for _, object := range readObjects(proof) {
 		e := entropyEntryAt(t, proof, object.at)
 		network := map[string]string{ChainStellar: "testnet", ChainBitcoin: "regtest"}[e.source]
 		stand.answerEntropy(t, e, network, SourceRead{}, map[string]string{ChainStellar: "stellar", ChainBitcoin: "bitcoin"}[e.source])
@@ -348,12 +349,15 @@ func TestEntropy_EveryOutcomeOfEachRule(t *testing.T) {
 func sourcesRows(run *Run) string { return stepRows(run, "SOURCES") }
 
 // Every proof type's SOURCES rows under an open gate: one for each entropy
-// object, in document order, each read once from its source and passing,
-// and each passing row's candidate kept on the run in row order, with its
-// basis, instant and the one source it rests on (SPEC.md sections 10.4 and
-// 11.2): the item's three witnesses, the beacon's three observations and
-// each entropy type's subject; a block proof, which carries none, gives no
-// row and reads nothing. Mutants killed: entropyHashPart naming the
+// object but a drand object, in document order, each read once from its
+// source and passing, and each passing row's candidate kept on the run in
+// row order, with its basis, instant and the one source it rests on
+// (SPEC.md sections 10.4 and 11.2): the item's three witnesses read, the
+// beacon's three observations read and each entropy type's subject; a
+// drand object is never read, and its candidate is its DERIVE row's, kept
+// before every SOURCES candidate, resting on no source, so an
+// entropy_drand proof gives no SOURCES row; a block proof, which carries
+// no entropy object, gives no row and reads nothing. Mutants killed: entropyHashPart naming the
 // record's entropy_hash for an item (no DERIVE row is there, so no
 // witness is read, and each row is skip prior_failure); the candidates not
 // kept; a SOURCES candidate kept with the CHAIN step.
@@ -364,17 +368,20 @@ func TestEntropy_TheRowsOfEachType(t *testing.T) {
 	}{
 		{"item",
 			"[null /witnesses/entropy_bitcoin pass SOURCES] [null /witnesses/entropy_nist pass SOURCES] [null /witnesses/entropy_stellar pass SOURCES]",
-			"SOURCES /witnesses/entropy_bitcoin bitcoin_median_time_read 2026-09-26T01:40:00Z [bitcoin]; " +
+			"DERIVE /witnesses/entropy_drand/payload/signature drand_round_signed 2026-09-26T01:45:09Z []; " +
+				"SOURCES /witnesses/entropy_bitcoin bitcoin_median_time_read 2026-09-26T01:40:00Z [bitcoin]; " +
 				"SOURCES /witnesses/entropy_nist nist_pulse_time_read 2026-09-26T01:48:00.000Z [beacon.nist.gov/beacon/2.0]; " +
 				"SOURCES /witnesses/entropy_stellar stellar_ledger_close_read 2026-09-26T01:48:30Z [stellar]"},
 		{"beacon",
 			"[null /observations/entropy_bitcoin/entropy pass SOURCES] [null /observations/entropy_nist/entropy pass SOURCES] [null /observations/entropy_stellar/entropy pass SOURCES]",
-			"SOURCES /observations/entropy_bitcoin/entropy bitcoin_median_time_read 2026-09-26T01:40:00Z [bitcoin]; " +
+			"DERIVE /observations/entropy_drand/entropy/payload/signature drand_round_signed 2026-09-26T01:45:09Z []; " +
+				"SOURCES /observations/entropy_bitcoin/entropy bitcoin_median_time_read 2026-09-26T01:40:00Z [bitcoin]; " +
 				"SOURCES /observations/entropy_nist/entropy nist_pulse_time_read 2026-09-26T01:45:00.000Z [beacon.nist.gov/beacon/2.0]; " +
 				"SOURCES /observations/entropy_stellar/entropy stellar_ledger_close_read 2026-09-26T01:45:15Z [stellar]"},
 		{"entropy_nist", "[null /subject/entropy pass SOURCES]", "SOURCES /subject/entropy nist_pulse_time_read 2026-09-26T01:48:00.000Z [beacon.nist.gov/beacon/2.0]"},
 		{"entropy_stellar", "[null /subject/entropy pass SOURCES]", "SOURCES /subject/entropy stellar_ledger_close_read 2026-09-26T01:48:30Z [stellar]"},
 		{"entropy_bitcoin", "[null /subject/entropy pass SOURCES]", "SOURCES /subject/entropy bitcoin_median_time_read 2026-09-26T01:40:00Z [bitcoin]"},
+		{"entropy_drand", "", "DERIVE /subject/entropy/payload/signature drand_round_signed 2026-09-26T01:45:09Z []"},
 		{"block", "", ""},
 	} {
 		stand := &chainStandIn{answers: map[string]SourceRead{}}
@@ -387,7 +394,7 @@ func TestEntropy_TheRowsOfEachType(t *testing.T) {
 		if got := candidateText(run); got != c.candidates {
 			t.Errorf("%s: candidates %s\nwant %s", c.proof, got, c.candidates)
 		}
-		if len(stand.asked) != len(entropyObjects(proofs[c.proof])) {
+		if len(stand.asked) != len(readObjects(proofs[c.proof])) {
 			t.Errorf("%s: reads %v", c.proof, stand.asked)
 		}
 	}

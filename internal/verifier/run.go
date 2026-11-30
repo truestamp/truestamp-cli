@@ -37,6 +37,7 @@ import (
 	"slices"
 
 	"github.com/truestamp/truestamp-cli/internal/specdata"
+	"github.com/truestamp/truestamp-cli/internal/verifier/drand"
 	"github.com/truestamp/truestamp-cli/internal/verifier/keyring"
 )
 
@@ -93,6 +94,7 @@ const (
 //	| TrustRoot           | trust_root, {digest, kind, location} (SPEC.md section 10.5) | CONFIGURATION |
 //	| Sources             | in an online run, each Stellar and Bitcoin source, confirmed or unreachable, with the pins it serves (sources.go); empty in an offline run | CONFIGURATION |
 //	| SourceSets          | in an online run, each pinned Stellar and Bitcoin network's sources, in their order, and its source policy (sources.go); empty in an offline run | CONFIGURATION |
+//	| Drand               | the drand chain of the run's drand entropy pin, its pins loaded through the load checks of SPEC.md section 6.5 (drand.go), whose key DERIVE verifies each drand signature under | CONFIGURATION |
 //	| Document            | the parsed document                                         | PARSE         |
 //	| Proof               | P, the parsed value of proof                                | ENVELOPE      |
 //	| PublicKey, Signature| the 32 octets of K and the 64 of V                          | ENVELOPE      |
@@ -104,8 +106,8 @@ const (
 //	| Constructions       | what SHAPE's check 6 found of the constructions member: its mode and, in full mode, the d this run computed (shape.go); zero until SHAPE passes | SHAPE |
 //	| Trace               | the trace (SPEC.md section 10.6): one row for each DERIVE row whose part is a CHECKED value, other than a row of LINK_HEAD, LINK_KEY_EVENT or LINK_CHAIN_ORDER, in DERIVE's order; nil until DERIVE, for a run that ends before it, and after a fault in it | DERIVE |
 //	| ExternalGate        | the external gate (SPEC.md section 10.2): open, offline or prior_failure; "" before DERIVE ends, and in a run that ended before it or in it | DERIVE |
-//	| Candidates          | the candidate of each CHAIN and SOURCES row that passed with one, in row order, and the sources it rests on (chain.go) | CHAIN, SOURCES |
-//	| SubmittedAfter, SubmittedBefore | the edges WINDOW drew under an open gate (window.go), each nil where it has none; nil under a closed gate; kept on a failed run, so never output or shown: a report's edges are read only from [NewReport] | WINDOW |
+//	| Candidates          | the candidate of each drand row of DERIVE and each CHAIN and SOURCES row that passed with one, in row order, and the sources it rests on, none for a drand row (chain.go, derive_drand.go) | DERIVE, CHAIN, SOURCES |
+//	| SubmittedAfter, SubmittedBefore | the edges WINDOW drew (window.go), each nil where it has none; under a closed gate, at most the submitted-after edge of a drand row of DERIVE; kept on a failed run, so never output or shown: a report's edges are read only from [NewReport] | WINDOW |
 //	| Label               | the report's label (SPEC.md section 10.5); "" before VERDICT | VERDICT |
 //	| Code                | the run's code, the code of its first failing row, when Label is failed; "" otherwise | VERDICT |
 //	| Rows                | the rows so far, in step order                              | every step    |
@@ -117,6 +119,7 @@ type Run struct {
 	TrustRoot          TrustRoot
 	Sources            []SourceRecord
 	SourceSets         []SourceSet
+	Drand              *drand.Chain
 	Document           any
 	Proof              map[string]any
 	PublicKey          [32]byte
