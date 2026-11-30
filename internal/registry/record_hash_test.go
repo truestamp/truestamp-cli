@@ -295,8 +295,8 @@ func TestRecordHash_HandoverSignaturesOfTheSoundProofs(t *testing.T) {
 			checked++
 		}
 	}
-	if checked != 12 {
-		t.Fatalf("checked %d handover signatures, want 12", checked)
+	if checked != 13 {
+		t.Fatalf("checked %d handover signatures, want 13", checked)
 	}
 }
 

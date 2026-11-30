@@ -137,9 +137,9 @@ func TestCheckServedItem_TheServedItemIsTheOneNamed(t *testing.T) {
 		return data
 	}
 	const (
-		code     = "WX495M26THGQBJ68"
-		itemHash = "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c"
-		nearHash = "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8d"
+		code     = "1TQ3A92M2RM14M4G"
+		itemHash = "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d"
+		nearHash = "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896e"
 		soundID  = "01a0db66-c2e0-78a4-b8cc-12b11bc97493"
 	)
 	sound, declared, other := read("positive/item.proof.json"), read("negative/declared-item_hash.proof.json"), read("positive/item-genesis-witness.proof.json")

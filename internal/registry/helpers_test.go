@@ -93,7 +93,7 @@ type soundProof struct {
 }
 
 // soundProofs reads vectors/positive/*.proof.json and their traces, sorted
-// by name. There are 11.
+// by name. There are 12.
 func soundProofs(t *testing.T) []soundProof {
 	t.Helper()
 	names, err := filepath.Glob(filepath.Join(vectorsDir, "positive", "*.proof.json"))
@@ -101,8 +101,8 @@ func soundProofs(t *testing.T) []soundProof {
 		t.Fatal(err)
 	}
 	sort.Strings(names)
-	if len(names) != 11 {
-		t.Fatalf("found %d sound proofs, want 11", len(names))
+	if len(names) != 12 {
+		t.Fatalf("found %d sound proofs, want 12", len(names))
 	}
 	var out []soundProof
 	for _, name := range names {

@@ -54,6 +54,7 @@ var encodings = map[string]Encoding{
 	"ASCII16":  {Pattern: asciiPattern + `{1,16}`},
 	"B64U32":   {Pattern: `[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]`, DecodesToOctets: 32},
 	"B64U64":   {Pattern: `[A-Za-z0-9_-]{85}[AQgw]`, DecodesToOctets: 64},
+	"DRANDSIG": {Pattern: `[0-9a-f]{96}`},
 	"ENV":      {Values: []string{"dev", "staging", "test"}},
 	"HEX64":    {Pattern: `[0-9a-f]{64}`},
 	"HEXBYTES": {
@@ -65,6 +66,7 @@ var encodings = map[string]Encoding{
 	"MERKLE_PROOF": {Schema: "schema.json#/$defs/MERKLE_PROOF"},
 	"NETWORK": {ValuesByChain: map[string][]string{
 		"bitcoin": {"mainnet", "testnet", "regtest"},
+		"drand":   {"mainnet", "testnet"},
 		"stellar": {"public", "testnet"},
 	}},
 	"NISTHEX": {Pattern: `[0-9A-F]{128}`},
@@ -100,15 +102,17 @@ func (e Encoding) clone() Encoding {
 	return e
 }
 
-// networks is spec/networks.json: the network names of each chain, in the
-// file's order.
+// networks is spec/networks.json: the network names of each chain, and of
+// drand, an entropy source that is never a commitment chain, in the file's
+// order.
 var networks = map[string][]string{
 	"bitcoin": {"mainnet", "testnet", "regtest"},
+	"drand":   {"mainnet", "testnet"},
 	"stellar": {"public", "testnet"},
 }
 
-// Networks returns the network names of each chain, by chain, as
-// spec/networks.json lists them. Each call returns a new map.
+// Networks returns the network names of each chain and of drand, by name,
+// as spec/networks.json lists them. Each call returns a new map.
 func Networks() map[string][]string {
 	return cloneLists(networks)
 }
@@ -121,10 +125,14 @@ type ChainNetworks struct {
 }
 
 // NetworkPins is one row of spec/network-pins.json (SPEC.md section 9): the
-// default commitment pins and entropy pins of one E_v.
+// default commitment pins and entropy pins of one E_v. Drand is the drand
+// entropy pin: drand is an entropy source and never a commitment chain, so
+// it has an entropy pin and no commitment pin, and the row's commitment
+// member never names it.
 type NetworkPins struct {
 	Commitment ChainNetworks
 	Entropy    ChainNetworks
+	Drand      string
 }
 
 // networkPins is spec/network-pins.json.
@@ -132,18 +140,22 @@ var networkPins = map[string]NetworkPins{
 	"dev": {
 		Commitment: ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
 		Entropy:    ChainNetworks{Bitcoin: "mainnet", Stellar: "testnet"},
+		Drand:      "mainnet",
 	},
 	"prod": {
 		Commitment: ChainNetworks{Bitcoin: "mainnet", Stellar: "public"},
 		Entropy:    ChainNetworks{Bitcoin: "mainnet", Stellar: "public"},
+		Drand:      "mainnet",
 	},
 	"staging": {
 		Commitment: ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
 		Entropy:    ChainNetworks{Bitcoin: "mainnet", Stellar: "testnet"},
+		Drand:      "mainnet",
 	},
 	"test": {
 		Commitment: ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
 		Entropy:    ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"},
+		Drand:      "testnet",
 	},
 }
 

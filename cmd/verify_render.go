@@ -29,7 +29,10 @@ import (
 //   - each source an edge rests on is named "read from <source> in this
 //     run", or, for an answer from a cache, "read from <source> at
 //     <fetched_at>", <source> naming its place in its network's order
-//     when that network has several sources (section 11.5);
+//     when that network has several sources (section 11.5); an edge of the
+//     basis drand_round_signed, which rests on no read, names the chain
+//     instead: "signed by drand <network>, verified in this run against
+//     its pinned key";
 //   - no time the proof carries is shown, and no marker the proof carries
 //     is quoted (section 6.4): only the rows' messages, which the verifier
 //     writes, say what a check found;
@@ -161,8 +164,10 @@ func windowText(report *verifier.Report) string {
 // on (SPEC.md section 11.5), all read from its edge object, each source
 // with its place in its network's order when that network has several
 // sources, from the edge's Sources, since the edge object has no member
-// for it; or, for an edge that does not exist, the codes of the rows that
-// could have given it, or that the proof carries nothing that could.
+// for it, or, for an edge of a drand signature this run verified, which
+// rests on no source, the chain that signed it; or, for an edge that does
+// not exist, the codes of the rows that could have given it, or that the
+// proof carries nothing that could.
 func edgeText(caption string, edge *verifier.Edge, reasons []string) string {
 	if edge == nil {
 		switch {
@@ -176,6 +181,9 @@ func edgeText(caption string, edge *verifier.Edge, reasons []string) string {
 	value := edge.Value()
 	instant, _ := value["instant"].(string)
 	basis, _ := value["basis"].(string)
+	if edge.Signer != "" {
+		return fmt.Sprintf("%s %s (%s, signed by drand %s, verified in this run against its pinned key)\n", caption, instant, basis, edge.Signer)
+	}
 	var reads []string
 	sources, _ := value["sources"].([]any)
 	for i, s := range sources {

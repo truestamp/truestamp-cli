@@ -59,7 +59,7 @@ func pastPolicy(t *testing.T, proof map[string]any) {
 	}
 	cfg.Keyring = KeyringSource{Kind: SourceKeyless}
 	chains := specdata.ChainNetworks{Bitcoin: "regtest", Stellar: "testnet"}
-	cfg.Networks = specdata.NetworkPins{Commitment: chains, Entropy: chains}
+	cfg.Networks = specdata.NetworkPins{Commitment: chains, Entropy: chains, Drand: "testnet"}
 	run := gate(t, cfg, signed(t, proof, shapeSigner))
 	Shape(run)
 	Policy(run)

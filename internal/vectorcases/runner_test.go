@@ -160,6 +160,7 @@ func caseConfig(t *testing.T, c vectorcases.Case, replay *caseReplay) verifier.C
 	cfg.Networks = specdata.NetworkPins{
 		Commitment: specdata.ChainNetworks{Bitcoin: pins.Commitment["bitcoin"], Stellar: pins.Commitment["stellar"]},
 		Entropy:    specdata.ChainNetworks{Bitcoin: pins.Entropy["bitcoin"], Stellar: pins.Entropy["stellar"]},
+		Drand:      pins.Entropy["drand"],
 	}
 	if replay != nil {
 		cfg.Online, cfg.ReadKeyring, cfg.ReadIdentity, cfg.ReadChain = true, replay.keyrings, replay.identities, replay.chains
@@ -437,6 +438,11 @@ func checkSources(t *testing.T, c vectorcases.Case, r *verifier.Run, replay *cas
 		networks map[string]string
 	}{{verifier.PinCommitment, c.Config.Networks.Commitment}, {verifier.PinEntropy, c.Config.Networks.Entropy}} {
 		for chain, network := range pin.networks {
+			if chain == verifier.SourceDrand {
+				// The signature method reads no drand relay (SPEC.md
+				// section 6.5), so a drand pin has no sources.
+				continue
+			}
 			names, policy, required := []string{""}, verifier.SourcePolicyFirst, 1
 			if named, ok := c.Config.Sources[chain][network]; ok {
 				names, policy = named.Sources, verifier.SourcePolicyKind(named.Policy)
@@ -682,7 +688,7 @@ func valueSourced(t *testing.T, c vectorcases.Case, proof map[string]any, row st
 	case "constructions_digest":
 		return isText && text == constructionsDigestOf(t, proof) && text != ""
 	case "chain":
-		return text == "bitcoin" || text == "stellar"
+		return text == "bitcoin" || text == "stellar" || (text == "drand" && pinKindAt(row.row.Part) == "entropy")
 	case "pin_kind":
 		return isText && text == pinKindAt(row.row.Part)
 	case "pin":
@@ -737,23 +743,26 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // subject id its proof carries, stays open through DERIVE, and has a
 // failing row exactly when its expected rows do, and any other run takes
 // neither; a run that reaches DERIVE decides the external gate gateOf
-// gives (open in the 79 online cases that fail no row before CHAIN), and
-// every case whose gate does not open, the 336 offline reports and four
+// gives (open in the 85 online cases that fail no row before CHAIN), and
+// every case whose gate does not open, the 386 offline reports and four
 // online ones (gates-online-policy, gates-online-derive and the two
 // key_binding-unavailable-* cases), matches in full, every row, CHAIN's,
 // SOURCES' and WINDOW's under the closed gate and EXPECTED_HASH's
 // included, with its label and its code (checkLabel), the code also the
 // one the case gives in the one case that gives it,
 // two_steps-policy-derive, whose first failing row, network_mismatch at
-// POLICY, decides it over its derivation_mismatch at DERIVE; each of the 79
+// POLICY, decides it over its derivation_mismatch at DERIVE; each of the 85
 // open cases matches in full too, every CHAIN row, Stellar's, Bitcoin's,
 // genesis.bitcoin's and KEY_EVENT_COMMITMENT's, every SOURCES row, NIST's,
 // Stellar's and Bitcoin's, and every WINDOW row, with its label and its
 // code, the six reads-entropy-*-differs cases failing at SOURCES and
-// window-inverted failing at WINDOW among them; each of the 83 online
+// window-inverted failing at WINDOW among them; each of the 89 online
 // reports has the edges its case gives (checkEdges): both null in the 29
-// labelled failed, both drawn in 35, only the submitted-before edge in 6
-// and only the submitted-after edge in 13; a run that reaches DERIVE has
+// labelled failed, both drawn in 41, only the submitted-before edge in 6
+// and only the submitted-after edge in 13; so does each of the 213 offline
+// reports whose proof carries a drand entropy object: both null in the 184
+// labelled failed, and only the submitted-after edge, of the basis
+// drand_round_signed, in 29; a run that reaches DERIVE has
 // exactly
 // the rows and trace of DERIVE that the model of derive_model_test.go gives
 // (checkDerive), and a run that ended before it has no trace; every row's
@@ -761,10 +770,12 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // the run computed or holds (valueSourced), every SHAPE row's keyword
 // "false" or one of verifier.SchemaKeywords() among them; the five online
 // cases CONFIGURATION decides give configuration_error through the replay
-// adapter; the 19 sources-* cases, which alone name several sources of a
+// adapter; the 20 sources-* cases, which alone name several sources of a
 // network (SPEC.md section 9), run with those sources in their order under
 // their policy, sources-configuration-regtest-mainnet_block0 giving
-// configuration_error and the other 18 every row, their gate open; every
+// configuration_error and the other 19 every row, their gate open, the
+// drand relays of sources-all-drand_disagree never read, since the
+// signature method reads none; every
 // other online case runs with one source configured for each network its
 // file stands for, under the policy first; each online case that passes
 // CONFIGURATION has, for each pin, the sources and policy its case gives
@@ -820,9 +831,9 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // wrong); confirmSources reading a configured network's sources after the
 // first only (sources-configuration-regtest-mainnet_block0's second source,
 // which gives the mainnet hash for regtest, is never read, and the run
-// passes CONFIGURATION); decideExternalGate ignoring a failure (the 168
+// passes CONFIGURATION); decideExternalGate ignoring a failure (the 212
 // cases that fail at POLICY or DERIVE give skip offline rows); ignoring
-// Config.Online (the 79 open online cases give skip offline rows);
+// Config.Online (the 85 open online cases give skip offline rows);
 // closedRow giving skip offline whatever the gate (the cases failing
 // before CHAIN differ); Chain without KEY_EVENT_COMMITMENT (every proof
 // with a signing key event lacks its row); Window giving
@@ -858,8 +869,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 484 {
-		t.Fatalf("cases.json holds %d cases, want 484", len(cases))
+	if len(cases) != 540 {
+		t.Fatalf("cases.json holds %d cases, want 540", len(cases))
 	}
 	tally := map[string]int{}
 	names := map[string]bool{}
@@ -948,8 +959,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 			if c.Expected.Code != "" {
 				tally[on+"report, the case gives its code"]++
 			}
-			if online {
-				tally[checkEdges(t, c, got.run)]++
+			if online || carriesDrand(t, c) {
+				tally[on+checkEdges(t, c, got.run)]++
 			}
 			checkReport(t, c, got.run)
 			tally[on+"matched in full"]++
@@ -976,23 +987,25 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"rejected at PARSE":                    15,
 		"rejected at ENVELOPE":                 32,
 		"report, the gate fails":               30,
-		"report, SHAPE fails":                  67,
-		"report, POLICY fails":                 16,
-		"report, DERIVE fails":                 152,
-		"report, passes through DERIVE":        71,
-		"online report, passes through DERIVE": 79,
+		"report, SHAPE fails":                  71,
+		"report, POLICY fails":                 19,
+		"report, DERIVE fails":                 191,
+		"report, passes through DERIVE":        75,
+		"online report, passes through DERIVE": 85,
 		"online report, POLICY fails":          1,
 		"online report, DERIVE fails":          1,
 		"online report, the gate fails":        2,
 		"bare rejection, its members":          65,
 		"report, the case gives its code":      1,
-		"matched in full":                      336,
-		"online matched in full":               83,
-		"online the external gate opens":       79,
-		"edges: none, label failed":            29,
-		"edges: both":                          35,
-		"edges: submitted_before only":         6,
-		"edges: submitted_after only":          13,
+		"matched in full":                      386,
+		"online matched in full":               89,
+		"online the external gate opens":       85,
+		"online edges: none, label failed":     29,
+		"online edges: both":                   41,
+		"online edges: submitted_before only":  6,
+		"online edges: submitted_after only":   13,
+		"edges: none, label failed":            184,
+		"edges: submitted_after only":          29,
 	}
 	if len(tally) != len(want) {
 		t.Fatalf("tally = %v, want %v", tally, want)
@@ -1002,8 +1015,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 			t.Fatalf("tally = %v, want %v", tally, want)
 		}
 	}
-	if len(several) != 19 {
-		t.Fatalf("%d cases name several sources of a network, %q; want the 19 sources-* cases", len(several), several)
+	if len(several) != 20 {
+		t.Fatalf("%d cases name several sources of a network, %q; want the 20 sources-* cases", len(several), several)
 	}
 	reached := slices.Sorted(maps.Keys(names))
 	if wantNames := []string{"chain", "class", "constructions", "constructions_digest", "declared", "keyword",
@@ -1040,8 +1053,9 @@ func failingTimes(proof map[string]any) []string {
 }
 
 // The families cut at SHAPE are SPEC.md section 13.3's, past a gate each
-// passes: the 61 shape-* cases, three unsupported_format, two
-// unsupported_version, 41 shape_invalid at check 3, the 14 of checks 4 to 6
+// passes: the 65 shape-* cases, three unsupported_format, two
+// unsupported_version, 45 shape_invalid at check 3, four of them a drand
+// signature or round off its class, the 14 of checks 4 to 6
 // (laterShapeChecks), whose proofs the schema finds nothing in, three of
 // check 4 at /witnesses (a witness missing, one extra, and the two
 // swapped), seven of check 5 at a header_time, closed_at or timeStamp, and
@@ -1162,7 +1176,7 @@ func TestCases_FamiliesCutAtShape(t *testing.T) {
 		}
 	}
 	want := map[string]map[string]int{
-		"shape": {"unsupported_format": 3, "unsupported_version": 2, "shape_invalid": 41, "pass": 1,
+		"shape": {"unsupported_format": 3, "unsupported_version": 2, "shape_invalid": 45, "pass": 1,
 			"check 4": 3, "check 5": 7, "check 6": 4},
 		"empty_root": {"shape_invalid": 6},
 		"gates":      {"unsupported_version": 1},
@@ -1182,11 +1196,11 @@ func TestCases_FamiliesCutAtShape(t *testing.T) {
 	}
 }
 
-// The 38 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
+// The 41 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
 // passes it, and its SHAPE row's values name its constructions mode, full
 // with the digest of its text, reference, or none, as its proof carries
-// it: 11 sameness-format-* and the five other spellings in full mode, 11
-// sameness-reference-* in reference mode and 11 sameness-none-* with none.
+// it: 12 sameness-format-* and the five other spellings in full mode, 12
+// sameness-reference-* in reference mode and 12 sameness-none-* with none.
 // Every one of them passes SHAPE and POLICY whole, so its rows through
 // POLICY are those of TestCases_ThroughEveryStep. Mutants killed: check 6
 // giving the full mode's values for a reference (each
@@ -1231,18 +1245,19 @@ func TestCases_SamenessCutAtShape(t *testing.T) {
 		}
 		modes[mode]++
 	}
-	if want := map[string]int{"full": 16, "reference": 11, "none": 11}; fmt.Sprint(modes) != fmt.Sprint(want) {
+	if want := map[string]int{"full": 17, "reference": 12, "none": 12}; fmt.Sprint(modes) != fmt.Sprint(want) {
 		t.Fatalf("sameness modes %v, want %v", modes, want)
 	}
 }
 
-// The families cut at POLICY are SPEC.md section 13.3's: 13 policy-* cases,
-// one network_mismatch at each network member position, 12 in all, at
+// The families cut at POLICY are SPEC.md section 13.3's: 16 policy-* cases,
+// one network_mismatch at each network member position, 14 in all, at
 // /commitments and /signing_key_event/commitments for each chain, at
-// /witnesses/entropy_X and /observations/entropy_X/entropy for Stellar and
-// Bitcoin and at /subject/entropy in an entropy_stellar and an
-// entropy_bitcoin proof, and at genesis.bitcoin in each of the three block
-// positions; the two policy-block-genesis-staging_pins-* cases, run under
+// /witnesses/entropy_X and /observations/entropy_X/entropy for Stellar,
+// Bitcoin and drand and at /subject/entropy in an entropy_stellar, an
+// entropy_bitcoin and an entropy_drand proof, each drand object held to
+// the drand entropy pin with its real testnet round kept, and at
+// genesis.bitcoin in each of the three block positions; the two policy-block-genesis-staging_pins-* cases, run under
 // staging's pins, Bitcoin commitments on regtest and Bitcoin entropy on
 // mainnet (SPEC.md section 9), whose genesis.bitcoin is held to the
 // commitment pin, so the one whose genesis declares mainnet fails at
@@ -1280,7 +1295,8 @@ func TestCases_FamiliesCutAtPolicy(t *testing.T) {
 	for _, c := range cases {
 		defaults, _ := specdata.DefaultNetworkPins(c.Config.Environment)
 		if c.Config.Networks.Commitment["bitcoin"] != defaults.Commitment.Bitcoin || c.Config.Networks.Commitment["stellar"] != defaults.Commitment.Stellar ||
-			c.Config.Networks.Entropy["bitcoin"] != defaults.Entropy.Bitcoin || c.Config.Networks.Entropy["stellar"] != defaults.Entropy.Stellar {
+			c.Config.Networks.Entropy["bitcoin"] != defaults.Entropy.Bitcoin || c.Config.Networks.Entropy["stellar"] != defaults.Entropy.Stellar ||
+			c.Config.Networks.Entropy["drand"] != defaults.Drand {
 			differ++
 		}
 		if c.Family() != "policy" && c.ID != "gates-policy" && c.ID != "gates-online-policy" {
@@ -1326,8 +1342,8 @@ func TestCases_FamiliesCutAtPolicy(t *testing.T) {
 		named := strings.ReplaceAll(strings.TrimPrefix(id, "policy-"), "-", "/")
 		named = strings.NewReplacer("witnesses_block", "witnesses/block", "signing_key_event_block", "signing_key_event/block",
 			"genesis", "record/metadata/genesis/bitcoin", "observations/entropy_bitcoin", "observations/entropy_bitcoin/entropy",
-			"observations/entropy_stellar", "observations/entropy_stellar/entropy", "subject/entropy_stellar", "subject/entropy",
-			"subject/entropy_bitcoin", "subject/entropy").Replace(named)
+			"observations/entropy_stellar", "observations/entropy_stellar/entropy", "observations/entropy_drand", "observations/entropy_drand/entropy",
+			"subject/entropy_stellar", "subject/entropy", "subject/entropy_bitcoin", "subject/entropy", "subject/entropy_drand", "subject/entropy").Replace(named)
 		if c.Family() == "gates" {
 			named = "commitments/bitcoin"
 		}
@@ -1340,7 +1356,7 @@ func TestCases_FamiliesCutAtPolicy(t *testing.T) {
 			t.Errorf("%s: values %v, the proof's network %q", c.ID, values, valueAt)
 		}
 	}
-	if seen != 17 || passing != 1 || len(positions) != 12 || differ != 27 {
+	if seen != 20 || passing != 1 || len(positions) != 14 || differ != 27 {
 		t.Fatalf("%d cases, %d passing, %d positions %v, %d cases with pins other than their E_v's", seen, passing, len(positions), positions, differ)
 	}
 }
@@ -1743,7 +1759,7 @@ func derivePartsOf(rows []verifier.Row) []string {
 	return out
 }
 
-// The families cut at DERIVE are SPEC.md section 13.3's: the 42 declared-*
+// The families cut at DERIVE are SPEC.md section 13.3's: the 45 declared-*
 // cases, the 20 paths-*, the 18 offline leaf_count-* and the 2 graft-*,
 // and gates-derive, each run through TestCases_ThroughEveryStep's
 // comparison (its rows through EXPECTED_HASH, and its values against the
@@ -1806,7 +1822,7 @@ func TestCases_FamiliesCutAtDerive(t *testing.T) {
 			codes[family][string(row.Code)] = true
 		}
 	}
-	if fmt.Sprint(families) != fmt.Sprint(map[string]int{"declared": 42, "paths": 20, "leaf_count": 18, "graft": 2, "gates-derive": 1}) {
+	if fmt.Sprint(families) != fmt.Sprint(map[string]int{"declared": 45, "paths": 20, "leaf_count": 18, "graft": 2, "gates-derive": 1}) {
 		t.Fatalf("families %v", families)
 	}
 	for family, found := range codes {
@@ -1908,15 +1924,16 @@ func TestCases_FamiliesCutAtDerive(t *testing.T) {
 	}
 }
 
-// The 11 sound traces (SPEC.md sections 10.6 and 13.3): each case that
+// The 12 sound traces (SPEC.md sections 10.6 and 13.3): each case that
 // names a trace file, one for each of vectors/positive/*.trace.json, gives
 // exactly the rows of that file, each compared whole, all six members
 // written as JCS, inputs included, and in order; every row passes; across
-// the 11 the rows name every construction a trace row can name; and the
-// files hold 76 rows of the Bitcoin evidence, 4 for each of the 19 Bitcoin
+// the 12 the rows name every construction a trace row can name, and none
+// names drand, whose row's part is a PREIMAGE value (section 10.6); and the
+// files hold 84 rows of the Bitcoin evidence, 4 for each of the 21 Bitcoin
 // entries they carry (transaction_hash, header_hash, header_merkle_root
 // and header_time), every one of which the run gives. Mutants killed: the
-// Bitcoin evidence's transaction_hash or header rows untraced (the 76 rows
+// Bitcoin evidence's transaction_hash or header rows untraced (the 84 rows
 // are missing); its raw_transaction or txoutproof rows traced (rows no
 // file holds); a header row's inputs naming raw_transaction (every header
 // row differs); the transaction_hash in the order hashed rather than
@@ -1935,7 +1952,7 @@ func TestCases_TheSoundTraces(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(vectorcases.Dir(), "positive", "*.trace.json"))
-	if err != nil || len(files) != 11 {
+	if err != nil || len(files) != 12 {
 		t.Fatalf("trace files %q, %v", files, err)
 	}
 	traced := map[string]bool{}
@@ -1985,8 +2002,8 @@ func TestCases_TheSoundTraces(t *testing.T) {
 		}
 		traced[c.Expected.Trace] = true
 	}
-	if len(traced) != 11 {
-		t.Fatalf("%d trace files named by the cases, want 11", len(traced))
+	if len(traced) != 12 {
+		t.Fatalf("%d trace files named by the cases, want 12", len(traced))
 	}
 	for _, file := range files {
 		relative, _ := filepath.Rel(vectorcases.Dir(), file)
@@ -1998,8 +2015,8 @@ func TestCases_TheSoundTraces(t *testing.T) {
 	for _, n := range bitcoinRows {
 		total += n
 	}
-	if total != 76 || entries != 19 {
-		t.Fatalf("the sound traces hold %d Bitcoin rows for %d Bitcoin entries, want 76 for 19: %v", total, entries, bitcoinRows)
+	if total != 84 || entries != 21 {
+		t.Fatalf("the sound traces hold %d Bitcoin rows for %d Bitcoin entries, want 84 for 21: %v", total, entries, bitcoinRows)
 	}
 	if got := slices.Sorted(maps.Keys(constructions)); !slices.Equal(got, tracedConstructions) {
 		t.Fatalf("the sound traces reach %q, want %q", got, tracedConstructions)
@@ -2404,7 +2421,7 @@ func TestCases_TheOnlineGateCases(t *testing.T) {
 		"gates-online-chain_failure": verifier.ExternalGateOpen,
 	}
 	for _, read := range []string{"stellar_root-transaction_found", "stellar_root", "stellar_transaction", "stellar_ledger",
-		"bitcoin_tip", "bitcoin_block_at_height", "bitcoin_block", "nist_pulse"} {
+		"bitcoin_tip", "bitcoin_block_at_height", "bitcoin_block", "nist_pulse", "drand_round"} {
 		want["reads-unreachable-"+read] = verifier.ExternalGateOpen
 	}
 	if !maps.Equal(gates, want) {

@@ -16,6 +16,7 @@
 //	| (b) each key event a block node carries (section 10.3), through the records | derive_key_events.go |
 //	| (d) the Bitcoin evidence of each Bitcoin entry                              | derive_bitcoin.go    |
 //	| (e) LINK_INCLUSION, LINK_WITNESS, LINK_HEAD, LINK_KEY_EVENT, LINK_CHAIN_ORDER | derive_links.go    |
+//	| (f) the signature of each drand entropy object, under the signature method   | derive_drand.go    |
 //
 // Each check (derive_check.go) names its part by section 10.2's one rule:
 // the carried value it finds wrong when it fails, which for a
@@ -26,7 +27,7 @@
 //
 //   - the rows: one for each check, in the document order of their parts
 //     ([SortBy], a stable sort), so that rows sharing a part keep the order
-//     of their checks: the order of parts (a) to (e) and of each table's
+//     of their checks: the order of parts (a) to (f) and of each table's
 //     rows, with LINK_INCLUSION's root rows at one merkle_root in the
 //     document order of their inclusion proofs;
 //   - the trace: one trace row for each traced check, whose part is a
@@ -35,8 +36,9 @@
 //     reach has three trace rows (section 10.6).
 //
 // A mismatch is derivation_mismatch unless its check names another code
-// (key_event_mismatch, ordering_violation, or bitcoin_evidence_invalid for
-// a Bitcoin structure that is not well formed). A failure here does not end
+// (key_event_mismatch, ordering_violation, bitcoin_evidence_invalid for a
+// Bitcoin structure that is not well formed, or drand_signature_invalid
+// for a drand signature that fails DrandVerify). A failure here does not end
 // the run, and LINK_KEY_EVENT's info not_attributable row is no failure.
 // A run that has already ended passes through unchanged, since its DERIVE
 // row is already skip prior_failure, and keeps an empty trace. A preimage
@@ -46,11 +48,13 @@
 // impossible, is a fault of the verifier: one row fail internal_error, part
 // null, and the run ends (section 10.5), with no trace.
 //
-// DERIVE reads P, K (Run.PublicKey, for LINK_KEY_EVENT) and the run's
-// attribution (Run.Attribution, for the key-history row), and nothing else
-// of the run: not constructions, which only SHAPE reads (section 10.6,
-// rule 1), and no network or pin. The run holds its trace (Run.Trace),
-// which a report gives on request (section 10.6).
+// DERIVE reads P, K (Run.PublicKey, for LINK_KEY_EVENT), the run's
+// attribution (Run.Attribution, for the key-history row) and the drand
+// chain of its drand entropy pin (Run.Drand, for (f)), and nothing else of
+// the run: not constructions, which only SHAPE reads (section 10.6, rule
+// 1), and no other network or pin. The run holds its trace (Run.Trace),
+// which a report gives on request (section 10.6), and the candidate of
+// each drand row that passed (Run.Candidates), for WINDOW (section 11.2).
 //
 // When DERIVE ends, the run takes its external gate, which SPEC.md section
 // 10.2 decides once, there ([decideExternalGate], external.go). A run that
@@ -73,17 +77,22 @@ func Derive(run *Run) {
 		return
 	}
 	checks, err := deriveChecks(run.Proof, run.PublicKey, run.Attribution)
+	var signatures []deriveCheck
+	if err == nil {
+		signatures, err = drandChecks(run.Proof, run.Drand)
+	}
 	if err != nil {
 		run.AddRow(NewRow(deriveStep, specdata.ReasonInternalError, nil,
 			"The verifier could not recompute a value of this proof.", map[string]any{"error": err.Error()}))
 		run.EndRun()
 		return
 	}
-	rows, trace := deriveEngine(checks)
+	rows, trace := deriveEngine(slices.Concat(checks, signatures))
 	for _, row := range rows {
 		run.AddRow(row)
 	}
 	run.Trace = trace
+	run.Candidates = append(run.Candidates, drandCandidates(signatures, run.Drand)...)
 	run.ExternalGate = decideExternalGate(run)
 }
 

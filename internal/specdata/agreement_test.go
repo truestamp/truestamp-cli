@@ -25,6 +25,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -41,14 +42,14 @@ import (
 // specMDFiles are the files SPEC.md section 9's table lists under spec/, but
 // its one constructions text, specMDConstructionsText.
 var specMDFiles = []string{
-	"constants.json", "encodings.json", "exit-codes.json", "keyring.production.json",
+	"constants.json", "drand-chains.json", "encodings.json", "exit-codes.json", "keyring.production.json",
 	"keys.nonproduction.json", "network-pins.json", "networks.json", "prefixes.json",
 	"reason-codes.json", "schema.json", "small-order-keys.json", "value-classes.json",
 }
 
 // specMDConstructionsText is the one text SPEC.md section 9 names, the text
 // of section 7.3.
-const specMDConstructionsText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
+const specMDConstructionsText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
 
 // fixture decodes testdata/verification/spec/<name> with encoding/json/v2,
 // each number as written (jsonnumber.AsWritten). v2 refuses anything but
@@ -299,7 +300,18 @@ func TestAgreement_NetworkPins(t *testing.T) {
 		if len(row) != 2 {
 			t.Fatalf("the %s row has members %v, want commitment and entropy", environment, row)
 		}
-		want[environment] = NetworkPins{Commitment: chains(row["commitment"]), Entropy: chains(row["entropy"])}
+		// drand is an entropy source and never a commitment chain: it is
+		// under entropy alone (SPEC.md section 9).
+		entropy := row["entropy"].(map[string]any)
+		if len(entropy) != 3 {
+			t.Fatalf("the %s row's entropy pins %v name sources other than bitcoin, drand and stellar", environment, entropy)
+		}
+		drand, ok := entropy["drand"].(string)
+		if !ok {
+			t.Fatalf("the %s row's entropy pins %v have no drand pin", environment, entropy)
+		}
+		rest := map[string]any{"bitcoin": entropy["bitcoin"], "stellar": entropy["stellar"]}
+		want[environment] = NetworkPins{Commitment: chains(row["commitment"]), Entropy: chains(rest), Drand: drand}
 	}
 
 	got := map[string]NetworkPins{}
@@ -330,17 +342,59 @@ func TestAgreement_NetworkPins(t *testing.T) {
 				t.Errorf("the %s pins %v name a network networks.json does not list", environment, pin)
 			}
 		}
+		if !slices.Contains(names["drand"], pins.Drand) {
+			t.Errorf("the %s drand pin %q is a network networks.json does not list", environment, pins.Drand)
+		}
+		if _, ok := DrandChains()[pins.Drand]; !ok {
+			t.Errorf("the %s drand pin %q names no chain of drand-chains.json", environment, pins.Drand)
+		}
 	}
 
 	// SPEC.md section 9's table of default pins.
 	specMD := map[string]NetworkPins{
-		"prod":    {Commitment: ChainNetworks{"mainnet", "public"}, Entropy: ChainNetworks{"mainnet", "public"}},
-		"dev":     {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"mainnet", "testnet"}},
-		"staging": {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"mainnet", "testnet"}},
-		"test":    {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"regtest", "testnet"}},
+		"prod":    {Commitment: ChainNetworks{"mainnet", "public"}, Entropy: ChainNetworks{"mainnet", "public"}, Drand: "mainnet"},
+		"dev":     {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"mainnet", "testnet"}, Drand: "mainnet"},
+		"staging": {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"mainnet", "testnet"}, Drand: "mainnet"},
+		"test":    {Commitment: ChainNetworks{"regtest", "testnet"}, Entropy: ChainNetworks{"regtest", "testnet"}, Drand: "testnet"},
 	}
 	if !reflect.DeepEqual(got, specMD) {
 		t.Fatalf("the default network pins = %v, want SPEC.md section 9's table, %v", got, specMD)
+	}
+}
+
+// The drand chains equal spec/drand-chains.json, member for member, and
+// their networks are drand's in networks.json. SPEC.md section 6.5's load
+// checks of these pins are internal/verifier/drand's, whose tests make them
+// on this table.
+func TestAgreement_DrandChains(t *testing.T) {
+	file := fixture(t, "drand-chains.json").(map[string]any)
+	want := map[string]DrandChain{}
+	for network, value := range file {
+		row := value.(map[string]any)
+		if len(row) != 7 {
+			t.Fatalf("the %s chain has members %v, want beacon_id, chain_hash, genesis_seed, genesis_time, period, public_key and scheme", network, row)
+		}
+		want[network] = DrandChain{
+			BeaconID:    row["beacon_id"].(string),
+			ChainHash:   row["chain_hash"].(string),
+			GenesisSeed: row["genesis_seed"].(string),
+			GenesisTime: asInt64(t, row["genesis_time"]),
+			Period:      asInt64(t, row["period"]),
+			PublicKey:   row["public_key"].(string),
+			Scheme:      row["scheme"].(string),
+		}
+	}
+	if got := DrandChains(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DrandChains() = %v, want spec/drand-chains.json, %v", got, want)
+	}
+	networks := slices.Sorted(maps.Keys(want))
+	if drand := slices.Sorted(slices.Values(Networks()["drand"])); !slices.Equal(networks, drand) {
+		t.Fatalf("drand-chains.json's networks are %q, want drand's of networks.json, %q", networks, drand)
+	}
+	got := DrandChains()
+	got["mainnet"] = DrandChain{}
+	if DrandChains()["mainnet"].PublicKey == "" {
+		t.Fatal("DrandChains() shares its map with the table")
 	}
 }
 
@@ -389,8 +443,8 @@ func TestAgreement_ReasonCodesWithTheirSubReasons(t *testing.T) {
 	if !slices.Equal(bare, []Reason{ReasonConfigurationError, ReasonInputTooLarge, ReasonMalformedJSON, ReasonInvalidEnvelope}) {
 		t.Errorf("the bare codes are %v, want SPEC.md section 12.1's four", bare)
 	}
-	if len(want) != 36 {
-		t.Errorf("the table has %d codes, want SPEC.md section 12.1's 36", len(want))
+	if len(want) != 37 {
+		t.Errorf("the table has %d codes, want SPEC.md section 12.1's 37", len(want))
 	}
 }
 

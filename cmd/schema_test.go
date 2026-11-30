@@ -308,8 +308,8 @@ func TestSchema_ReasonCodesAreTheSpecs(t *testing.T) {
 	if err := json.Unmarshal(specFile(t, "reason-codes.json"), &want); err != nil {
 		t.Fatal(err)
 	}
-	if len(want) != 36 {
-		t.Fatalf("spec/reason-codes.json holds %d codes, want 36", len(want))
+	if len(want) != 37 {
+		t.Fatalf("spec/reason-codes.json holds %d codes, want 37", len(want))
 	}
 	out, err := exec.Command(binaryPath, "schema", "get", "reason-codes", "--json").CombinedOutput()
 	if err != nil {

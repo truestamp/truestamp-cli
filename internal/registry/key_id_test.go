@@ -90,8 +90,8 @@ func keyIDRow(construction, part, input string) bool {
 }
 
 // Every key id the sound proofs' traces recompute is KeyIDOf its input
-// key, and equals the id the proof carries: 16 key_id, 16 signing_key_id
-// and 13 previous_key_id rows. Mutant killed: KeyIDOf returning the hex of
+// key, and equals the id the proof carries: 17 key_id, 17 signing_key_id
+// and 14 previous_key_id rows. Mutant killed: KeyIDOf returning the hex of
 // the key's own first 4 bytes.
 func TestKeyIDOf_TraceRowsOfTheSoundProofs(t *testing.T) {
 	counts := map[string]int{}
@@ -114,8 +114,8 @@ func TestKeyIDOf_TraceRowsOfTheSoundProofs(t *testing.T) {
 			counts[lastSegment(part)]++
 		}
 	}
-	if counts["key_id"] != 16 || counts["signing_key_id"] != 16 || counts["previous_key_id"] != 13 || len(counts) != 3 {
-		t.Fatalf("checked %v, want 16 key_id, 16 signing_key_id and 13 previous_key_id rows", counts)
+	if counts["key_id"] != 17 || counts["signing_key_id"] != 17 || counts["previous_key_id"] != 14 || len(counts) != 3 {
+		t.Fatalf("checked %v, want 17 key_id, 17 signing_key_id and 14 previous_key_id rows", counts)
 	}
 }
 

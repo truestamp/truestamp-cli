@@ -20,7 +20,9 @@
 // KEY_EVENT_COMMITMENT at /signing_key_event, the last of CHAIN. SOURCES
 // gives one row for each entropy object, /subject/entropy,
 // /witnesses/entropy_X or /observations/entropy_X/entropy, at its pointer,
-// in document order. The positions are layout.go's.
+// in document order, but a drand object, which DERIVE checks by the
+// signature method of SPEC.md section 6.5 and SOURCES does not read
+// (drand.go). The positions are layout.go's.
 //
 // When the gate is closed, every one of those rows is skip prior_failure
 // or skip offline, as the gate is, KEY_EVENT_COMMITMENT included (section
@@ -164,7 +166,7 @@ func Sources(run *Run) {
 		sourcesOpen(run)
 		return
 	}
-	objects := entropyObjects(run.Proof)
+	objects := readObjects(run.Proof)
 	SortBy(objects, func(o layoutNode) Pointer { return o.at })
 	for _, object := range objects {
 		run.AddRow(closedRow("SOURCES", code, Part(object.at.Encode()), entropyRead(run.Config, object)))

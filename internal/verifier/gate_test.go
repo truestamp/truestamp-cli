@@ -639,8 +639,11 @@ func TestConfigure_ANonproductionKeyLoadsOutsideProd(t *testing.T) {
 }
 
 // Config refusals: an environment that is not an E_v, a pin that is no
-// network of its chain, a keyring source without its file, and an origin's
-// keyring in an offline run. Mutant killed: Validate not checking the pins.
+// network of its chain or source, drand's among them, a configuration of a
+// drand network's sources, which this verifier of the signature method
+// never reads (SPEC.md section 6.5), a keyring source without its file,
+// and an origin's keyring in an offline run. Mutant killed: Validate not
+// checking the pins.
 func TestConfig_Refusals(t *testing.T) {
 	if _, err := NewConfig("production"); !errors.Is(err, ErrInvalidConfig) {
 		t.Errorf("NewConfig(production): %v", err)
@@ -649,9 +652,14 @@ func TestConfig_Refusals(t *testing.T) {
 		"E_v production":          func(c *Config) { c.Environment = "production" },
 		"a Bitcoin pin of public": func(c *Config) { c.Networks.Commitment.Bitcoin = "public" },
 		"an empty Stellar pin":    func(c *Config) { c.Networks.Entropy.Stellar = "" },
-		"a file source, no file":  func(c *Config) { c.Keyring = KeyringSource{Kind: SourceFile} },
-		"an origin offline":       func(c *Config) { c.Keyring = KeyringSource{Kind: SourceOrigin, URL: "https://x.test/k.json"} },
-		"an unknown source":       func(c *Config) { c.Keyring = KeyringSource{Kind: SourceOrigin + 1} },
+		"an empty drand pin":      func(c *Config) { c.Networks.Drand = "" },
+		"a drand pin of public":   func(c *Config) { c.Networks.Drand = "public" },
+		"sources of a drand network": func(c *Config) {
+			c.NetworkSources = []NetworkSources{{Chain: SourceDrand, Network: "testnet", Policy: SourcePolicy{Kind: SourcePolicyFirst}}}
+		},
+		"a file source, no file": func(c *Config) { c.Keyring = KeyringSource{Kind: SourceFile} },
+		"an origin offline":      func(c *Config) { c.Keyring = KeyringSource{Kind: SourceOrigin, URL: "https://x.test/k.json"} },
+		"an unknown source":      func(c *Config) { c.Keyring = KeyringSource{Kind: SourceOrigin + 1} },
 	}
 	for name, edit := range edits {
 		cfg, _ := NewConfig("test")

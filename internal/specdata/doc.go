@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package specdata holds what a verifier pins (SPEC.md section 9): every
-// file under the spec repository's spec/, the 12 files and the constructions
+// file under the spec repository's spec/, the 13 files and the constructions
 // texts under constructions/, embedded byte for byte from verification/spec/
 // beside this file, with verification/SOURCE naming the spec commit they
 // came from.
@@ -27,6 +27,8 @@
 //   - the network names of networks.json, [Networks];
 //   - the default network pins of network-pins.json, [DefaultNetworkPins]
 //     and [Environments];
+//   - the drand chain of each drand network, drand-chains.json,
+//     [DrandChains], whose load checks internal/verifier/drand makes;
 //   - the reason codes of reason-codes.json, with their sub_reasons,
 //     [ReasonCodes];
 //   - the exit codes of exit-codes.json, [ExitCodes] and [ExitCode];

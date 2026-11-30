@@ -204,6 +204,7 @@ var scannedPackages = map[string]scannedPackage{
 		"github.com/truestamp/truestamp-cli/internal/httpclient",
 		jcsPath, registryPath, specdataPath, strictjsonPath,
 		"github.com/truestamp/truestamp-cli/internal/verifier/bitcoin",
+		"github.com/truestamp/truestamp-cli/internal/verifier/drand",
 		"github.com/truestamp/truestamp-cli/internal/verifier/ed25519",
 		"github.com/truestamp/truestamp-cli/internal/verifier/keyring",
 		"github.com/truestamp/truestamp-cli/internal/verifier/source",
@@ -219,6 +220,12 @@ var scannedPackages = map[string]scannedPackage{
 		"github.com/truestamp/truestamp-cli/internal/verifier/ed25519",
 	}},
 	"internal/verifier/ed25519": {imports: []string{"crypto/ed25519", "errors", "math/big", specdataPath}},
+	// drand's own BLS12-381 library, which SPEC.md section 6.5's signature
+	// method verifies a drand round with; the hashing it does inside is the
+	// hash to G1 of RFC 9380, which section 4.1 puts outside the registry.
+	"internal/verifier/drand": {imports: []string{"crypto/sha256", "encoding/binary", "encoding/hex", "fmt", "math", "math/big",
+		"github.com/drand/kyber", "github.com/drand/kyber-bls12381", "github.com/drand/kyber/pairing", "github.com/drand/kyber/sign/tbls",
+		specdataPath}},
 	"internal/verifier/bitcoin": {imports: []string{"crypto/sha256", "encoding/binary", "encoding/hex", "errors", "math/big", specdataPath},
 		protocolLiterals: true},
 	"internal/itemcode": {imports: []string{registryPath}},
@@ -228,20 +235,25 @@ var scannedPackages = map[string]scannedPackage{
 // that may use crypto/sha256, by its file and its name.
 type contentDigest struct{ file, function string }
 
-// contentDigests are the three hashes with no prefix byte the new
+// contentDigests are the five hashes with no prefix byte the new
 // verifier makes, which SPEC.md section 4.1 puts outside the registry:
 // keyring.Digest, trust_root's digest d of a keyring's bytes as read
 // (section 8.3); shapeConstructions, SHAPE's check 6, whose d is the
-// SHA-256 of a constructions text's JCS (sections 7.2 and 10.2); and
-// sha256d, Bitcoin's SHA-256d, which the Bitcoin evidence applies to a
+// SHA-256 of a constructions text's JCS (sections 7.2 and 10.2); sha256d,
+// Bitcoin's SHA-256d, which the Bitcoin evidence applies to a
 // raw_transaction, a header and the nodes of a partial Merkle tree
-// (section 10.2, step 9 (d)). Check 6 allows the use in each of those
-// functions of its file, and nowhere else in its package, and check 8 lets
-// their three packages alone list crypto/sha256 beside the registry.
+// (section 10.2, step 9 (d)); and drand's two, roundMessage, the message
+// of a round, SHA-256(uint64_be(round)), and chainHash, a chain's hash,
+// which the load checks of the drand pins recompute (section 6.5). Check 6
+// allows the use in each of those functions of its file, and nowhere else
+// in its package, and check 8 lets their four packages alone list
+// crypto/sha256 beside the registry.
 var contentDigests = []contentDigest{
 	{"internal/verifier/keyring/digest.go", "Digest"},
 	{"internal/verifier/shape.go", "shapeConstructions"},
 	{"internal/verifier/bitcoin/bitcoin.go", "sha256d"},
+	{"internal/verifier/drand/drand.go", "roundMessage"},
+	{"internal/verifier/drand/chain.go", "chainHash"},
 }
 
 // inContentDigest reports whether pos, in f, lies in one of
@@ -287,6 +299,8 @@ var digestCalls = map[contentDigest][]contentDigest{
 		{"internal/verifier/bitcoin/header.go", "HeaderHash"},
 		{"internal/verifier/bitcoin/merkle_block.go", "traverse"},
 	},
+	contentDigests[3]: {{"internal/verifier/drand/drand.go", "Verify"}},
+	contentDigests[4]: {{"internal/verifier/drand/chain.go", "Load"}},
 	wrappedDigests[0]: {{"internal/verifier/derive_bitcoin.go", "bitcoinEntryChecks"}},
 	wrappedDigests[1]: {
 		{"internal/verifier/derive_bitcoin.go", "bitcoinEntryChecks"},
@@ -1287,7 +1301,7 @@ func TestRule2_TheModuleAndTheScannedPackagesTakeNoByteOrMemberSetFromADocument(
 	}
 	sort.Strings(memberSetFiles)
 	if want := []string{"internal/verifier/derive.go", "internal/verifier/derive_bitcoin.go", "internal/verifier/derive_check.go",
-		"internal/verifier/derive_key_events.go", "internal/verifier/derive_links.go", "internal/verifier/derive_records.go",
+		"internal/verifier/derive_drand.go", "internal/verifier/derive_key_events.go", "internal/verifier/derive_links.go", "internal/verifier/derive_records.go",
 		"internal/verifier/layout.go"}; !slices.Equal(memberSetFiles, want) {
 		t.Errorf("check 7 reads %q of the verifier, want %q", memberSetFiles, want)
 	}

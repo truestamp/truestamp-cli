@@ -176,7 +176,9 @@ func afterConfiguration(run *Run, data []byte) (*Run, *Rejection, error) {
 //
 // Before any read, in every run, a network's source policy at_least n
 // whose n is 0 or above the number of its sources is configuration_error
-// (sources.go). An online run then confirms each Stellar and Bitcoin
+// (sources.go), and so is a drand chain pin that fails a load check of
+// SPEC.md section 6.5, whichever network the run pins (drand.go); the run
+// keeps the chain of its drand entropy pin, and reads no drand relay. An online run then confirms each Stellar and Bitcoin
 // source's identity (sources.go): a source whose identity contradicts the
 // network it serves, whatever the policy and the network's other sources
 // give, and a pinned network with no source are each configuration_error,
@@ -195,7 +197,11 @@ func Configure(cfg Config) (*Run, *Rejection, error) {
 	if rejection := checkPolicies(cfg); rejection != nil {
 		return nil, rejection, nil
 	}
-	run := &Run{Config: cfg}
+	chain, rejection := loadDrandChain(cfg.Networks.Drand)
+	if rejection != nil {
+		return nil, rejection, nil
+	}
+	run := &Run{Config: cfg, Drand: chain}
 	switch source := cfg.Keyring; {
 	case source.Kind == SourceKeyless:
 		run.TrustRoot = TrustRoot{Kind: KindNone}

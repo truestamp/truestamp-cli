@@ -32,6 +32,7 @@ var specAssumptions = map[string]string{
 	"submitted_after nist_pulse_time_read":       "NIST does not release outputValue before timeStamp",
 	"submitted_after stellar_ledger_close_read":  "the network did not set the close time ahead of real time",
 	"submitted_after bitcoin_median_time_read":   "at least 6 of the 11 header times ending at that block are honest",
+	"submitted_after drand_round_signed":         "fewer than a threshold of drand's nodes collude to sign a round before its time",
 }
 
 // expectedEdge is a case's expected edge, {basis, instant}, or nil for
@@ -53,18 +54,22 @@ func expectedEdgeOf(t *testing.T, raw jsontext.Value) *expectedEdge {
 	return &e
 }
 
-// checkEdges holds an online case's run to its two edges and returns the
+// checkEdges holds the run of an online case, or of an offline case whose
+// proof carries a drand entropy object, to its two edges and returns the
 // kind of its edges, for the runner's tally. A case labelled failed
 // expects both null (SPEC.md section 10.5), and its run is not held to the
 // edges WINDOW drew, since a report writes them null (VERDICT). Any other
 // case's run has exactly the edges the case expects, each with the basis
 // and instant it gives, each an eight-member object of SPEC.md section
 // 11.5 (checkEdgeObject), and its WINDOW row's values hold those edges and
-// name each absent one. A run whose gate does not open draws none.
+// name each absent one. A run whose gate does not open draws no edge but
+// the submitted-after edge of a drand signature it verified (section
+// 11.2).
 func checkEdges(t *testing.T, c vectorcases.Case, r *verifier.Run) string {
 	t.Helper()
 	wantAfter, wantBefore := expectedEdgeOf(t, c.Expected.SubmittedAfter), expectedEdgeOf(t, c.Expected.SubmittedBefore)
-	if r.ExternalGate != verifier.ExternalGateOpen && (r.SubmittedAfter != nil || r.SubmittedBefore != nil) {
+	if r.ExternalGate != verifier.ExternalGateOpen &&
+		((r.SubmittedAfter != nil && r.SubmittedAfter.Candidate.Basis != "drand_round_signed") || r.SubmittedBefore != nil) {
 		t.Fatalf("a closed gate drew the edges %+v, %+v", r.SubmittedAfter, r.SubmittedBefore)
 	}
 	if c.Expected.Label == "failed" {
@@ -114,10 +119,13 @@ func checkEdges(t *testing.T, c vectorcases.Case, r *verifier.Run) string {
 // section 11.5: exactly the eight members; its assumption that of its
 // basis for its edge, word for word; its part that of a row that passed,
 // a top-level entry's CHAIN row for the submitted-before edge and a
-// SOURCES row for the submitted-after edge, whose candidate has its basis
-// and instant; its sources those of that row's outcomes that passed, in
-// order, each {cached false, fetched_at, source} as the outcome gives
-// them; and its cached, fetched_at and source those of the first of them.
+// SOURCES row, or a drand row of DERIVE, for the submitted-after edge,
+// whose candidate has its basis and instant; its sources those of that
+// row's outcomes that passed, in order, each {cached false, fetched_at,
+// source} as the outcome gives them; and its cached, fetched_at and source
+// those of the first of them. An edge of the basis drand_round_signed rests
+// on no read: its part is a drand signature's, its sources are empty, its
+// cached is false and its fetched_at and source are null.
 func checkEdgeObject(t *testing.T, r *verifier.Run, name string, value map[string]any) {
 	t.Helper()
 	members := []string{}
@@ -132,6 +140,10 @@ func checkEdgeObject(t *testing.T, r *verifier.Run, name string, value map[strin
 		t.Fatalf("%s: assumption %q for %v, want %q", name, value["assumption"], value["basis"], want)
 	}
 	step := map[string]string{"submitted_after": "SOURCES", "submitted_before": "CHAIN"}[name]
+	signed := value["basis"] == "drand_round_signed"
+	if signed {
+		step = "DERIVE"
+	}
 	part, _ := value["part"].(string)
 	if name == "submitted_before" && part != "/commitments/bitcoin" && part != "/commitments/stellar" {
 		t.Fatalf("%s: part %q is no top-level entry", name, part)
@@ -148,6 +160,14 @@ func checkEdgeObject(t *testing.T, r *verifier.Run, name string, value map[strin
 	candidate, _ := row.Values["candidate"].(map[string]any)
 	if candidate["basis"] != value["basis"] || candidate["instant"] != value["instant"] {
 		t.Fatalf("%s: the row's candidate %v, the edge %v %v", name, candidate, value["basis"], value["instant"])
+	}
+	if signed {
+		sources, isList := value["sources"].([]any)
+		if !strings.HasSuffix(part, "/payload/signature") || row.Values["construction"] != "drand" || !isList || len(sources) != 0 ||
+			value["cached"] != false || value["fetched_at"] != nil || value["source"] != nil {
+			t.Fatalf("%s: a drand edge %v, from the row %+v", name, value, row)
+		}
+		return
 	}
 	var want []any
 	outcomes, _ := row.Values["outcomes"].([]any)
@@ -213,8 +233,9 @@ func rowInstant(t *testing.T, row verifier.Row) int64 {
 
 // modelEdges draws both edges from the run's rows, here without the
 // verifier's candidates: the part and instant of the earliest candidate of
-// a passing top-level CHAIN row, and of the latest of a passing SOURCES
-// row, the first of those at one instant, "" where there is none.
+// a passing top-level CHAIN row, and of the latest of a passing drand row
+// of DERIVE or SOURCES row, the first of those at one instant, "" where
+// there is none.
 func modelEdges(t *testing.T, r *verifier.Run) (afterPart string, after int64, beforePart string, before int64) {
 	t.Helper()
 	for _, row := range r.Rows {
@@ -226,7 +247,7 @@ func modelEdges(t *testing.T, r *verifier.Run) (afterPart string, after int64, b
 			if at := rowInstant(t, row); beforePart == "" || at < before {
 				beforePart, before = *row.Part, at
 			}
-		case row.Step == "SOURCES":
+		case row.Step == "SOURCES" || isDrandRow(row):
 			if at := rowInstant(t, row); afterPart == "" || at > after {
 				afterPart, after = *row.Part, at
 			}
@@ -247,14 +268,14 @@ func idTime(t *testing.T, id string) int64 {
 	return int64(ms)
 }
 
-// The window-* family (11), and the cases whose window the entry names,
+// The window-* family (12), and the cases whose window the entry names,
 // through every step (SPEC.md sections 11.1 to 11.3 and 11.5), beyond
 // TestCases_ThroughEveryStep's rows, label and edges:
 //
-//   - each window-* case draws the edges a model reading the CHAIN and
-//     SOURCES rows draws, at the same parts; its WINDOW row's candidates
-//     are one for each passing top-level CHAIN row and each passing
-//     SOURCES row, each named for its edge; and it has the row info
+//   - each window-* case draws the edges a model reading the DERIVE,
+//     CHAIN and SOURCES rows draws, at the same parts; its WINDOW row's
+//     candidates are one for each passing drand row of DERIVE, top-level
+//     CHAIN row and SOURCES row, each named for its edge; and it has the row info
 //     recorded_time_outside_window, at /subject/record/id with the id's
 //     time in milliseconds, exactly when its WINDOW row passed and that
 //     time lies outside the window;
@@ -280,10 +301,13 @@ func idTime(t *testing.T, id string) int64 {
 //     sources_incomplete, with no failure;
 //   - sources-all-agree's edges each rest on both sources, a and b;
 //   - gates-online-policy's WINDOW row is skip prior_failure under a
-//     closed gate, with no candidate and both edges absent for
-//     prior_failure; gates-online-chain_failure's is skip prior_failure
-//     under an open gate, with both edges drawn, since its
-//     /commitments/bitcoin row passed.
+//     closed gate, with one candidate, its drand witness's, which DERIVE
+//     verified, and the submitted-before edge absent for prior_failure;
+//     gates-online-chain_failure's is skip prior_failure under an open
+//     gate, with both edges drawn, since its /commitments/bitcoin row
+//     passed;
+//   - window-drand_latest's submitted-after edge is its drand witness's,
+//     the latest candidate.
 //
 // Mutants killed: the earliest submitted-before candidate taken with <=
 // (window-submitted_before_tie's edge is /commitments/stellar's); the
@@ -361,6 +385,10 @@ func TestCases_TheWindow(t *testing.T) {
 			if (c.ID == "window-id_on_submitted_before") != (gap == 0) || gap < 0 || gap > 999 {
 				t.Errorf("%s: the id time is %d ms after the edge", c.ID, gap)
 			}
+		case "window-drand_latest":
+			if r.SubmittedAfter == nil || r.SubmittedAfter.Candidate.Basis != "drand_round_signed" || r.SubmittedAfter.Part != "/witnesses/entropy_drand/payload/signature" {
+				t.Errorf("%s: the submitted-after edge %+v", c.ID, r.SubmittedAfter)
+			}
 		case "window-inverted":
 			if r.SubmittedAfter == nil || r.SubmittedBefore == nil || r.SubmittedAfter.Candidate.Milliseconds() <= r.SubmittedBefore.Candidate.Milliseconds() {
 				t.Errorf("%s: %+v, %+v", c.ID, r.SubmittedAfter, r.SubmittedBefore)
@@ -386,22 +414,22 @@ func TestCases_TheWindow(t *testing.T) {
 			}
 		case "gates-online-policy":
 			want := map[string]any{
-				"submitted_after":  []any{map[string]any{"code": "prior_failure", "part": "/witnesses/entropy_bitcoin"}, map[string]any{"code": "prior_failure", "part": "/witnesses/entropy_nist"}, map[string]any{"code": "prior_failure", "part": "/witnesses/entropy_stellar"}},
 				"submitted_before": []any{map[string]any{"code": "prior_failure", "part": "/commitments/bitcoin"}, map[string]any{"code": "prior_failure", "part": "/commitments/stellar"}},
 			}
-			if window.Code != "prior_failure" || len(listed) != 0 || !sameJCS(t, absent, want) || r.SubmittedAfter != nil || r.SubmittedBefore != nil {
+			if window.Code != "prior_failure" || len(listed) != 1 || !sameJCS(t, absent, want) || r.SubmittedBefore != nil ||
+				r.SubmittedAfter == nil || r.SubmittedAfter.Part != "/witnesses/entropy_drand/payload/signature" {
 				t.Errorf("%s: %s, candidates %v, absent %v", c.ID, window.Code, listed, absent)
 			}
 		case "gates-online-chain_failure":
 			edges, _ := window.Values["edges"].(map[string]any)
-			if window.Code != "prior_failure" || len(listed) != 4 || len(edges) != 2 || len(absent) != 0 ||
+			if window.Code != "prior_failure" || len(listed) != 5 || len(edges) != 2 || len(absent) != 0 ||
 				r.SubmittedBefore == nil || r.SubmittedBefore.Part != "/commitments/bitcoin" || r.SubmittedAfter == nil {
 				t.Errorf("%s: %s, candidates %d, edges %v, absent %v", c.ID, window.Code, len(listed), edges, absent)
 			}
 		}
 	}
-	if seen != 17 {
-		t.Fatalf("%d cases, want the 11 window-* cases and 6 named", seen)
+	if seen != 18 {
+		t.Fatalf("%d cases, want the 12 window-* cases and 6 named", seen)
 	}
 }
 
@@ -429,7 +457,7 @@ func checkWindowCase(t *testing.T, c vectorcases.Case, r *verifier.Run, window v
 		if row.Step == "CHAIN" && strings.HasPrefix(*row.Part, "/commitments/") {
 			wantEdges = append(wantEdges, "submitted_before "+*row.Part)
 		}
-		if row.Step == "SOURCES" {
+		if row.Step == "SOURCES" || isDrandRow(row) {
 			wantEdges = append(wantEdges, "submitted_after "+*row.Part)
 		}
 	}
@@ -459,4 +487,10 @@ func checkWindowCase(t *testing.T, c vectorcases.Case, r *verifier.Run, window v
 	if len(info) != 1 || info[0].Part == nil || *info[0].Part != "/subject/record/id" || info[0].Status != verifier.StatusInfo || info[0].Values["id_time"] != wantTime {
 		t.Errorf("%s: info rows %+v, want one at /subject/record/id with %s", c.ID, info, wantTime)
 	}
+}
+
+// isDrandRow reports whether row is a drand row of DERIVE (SPEC.md section
+// 10.2, step 9 (f)), read from its values.
+func isDrandRow(row verifier.Row) bool {
+	return row.Step == "DERIVE" && row.Values["construction"] == "drand"
 }

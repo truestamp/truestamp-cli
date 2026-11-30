@@ -67,9 +67,10 @@ func entropyObjectsOf(proof map[string]any) map[string]string {
 // candidate, its basis its source's, at the instant each source it rests
 // on read (the timeStamp, the closed_at or the median_time_past), and a
 // row that does not pass keeps none; when the case's label is not failed,
-// its submitted-after edge is the latest of those candidates, the first in
-// row order of those at one instant, and there is none when it has no
-// edge. Mutants killed: the Stellar entropy read made of the commitment
+// its submitted-after edge is the latest of those candidates and of the
+// drand rows' of DERIVE, the first in row order of those at one instant,
+// and there is none when it has no edge. SOURCES makes no drand read: the
+// verifier checks a drand object by the signature method, at DERIVE. Mutants killed: the Stellar entropy read made of the commitment
 // pin's network (reads-stellar-commitment_public-entropy_testnet reads a
 // ledger of public, which its file does not hold); the Bitcoin block read
 // at the object's height on the best chain (no record holds that read, and
@@ -146,8 +147,8 @@ func TestCases_TheEntropyCases(t *testing.T) {
 			checkEntropyCandidates(t, c, got.run, objects, file, replay)
 		})
 	}
-	if held != 66 || named != 19 {
-		t.Fatalf("%d entropy cases, want 66; %d named, want 19", held, named)
+	if held != 67 || named != 19 {
+		t.Fatalf("%d entropy cases, want 67; %d named, want 19", held, named)
 	}
 }
 
@@ -159,10 +160,13 @@ func checkEntropyCandidates(t *testing.T, c vectorcases.Case, r *verifier.Run, o
 	for _, row := range rowsBetween("SOURCES", "SOURCES", c.Expected.Rows) {
 		passed[*row.Part] = row.Status == "pass"
 	}
-	var kept []verifier.RowCandidate
+	var kept, signed []verifier.RowCandidate
 	for _, candidate := range r.Candidates {
-		if candidate.Step == "SOURCES" {
+		switch candidate.Step {
+		case "SOURCES":
 			kept = append(kept, candidate)
+		case "DERIVE":
+			signed = append(signed, candidate)
 		}
 	}
 	at := map[string]verifier.RowCandidate{}
@@ -201,9 +205,10 @@ func checkEntropyCandidates(t *testing.T, c vectorcases.Case, r *verifier.Run, o
 		return
 	}
 	var latest *verifier.RowCandidate
-	for i := range kept {
-		if latest == nil || kept[i].Candidate.Milliseconds() > latest.Candidate.Milliseconds() {
-			latest = &kept[i]
+	inRowOrder := slices.Concat(signed, kept)
+	for i := range inRowOrder {
+		if latest == nil || inRowOrder[i].Candidate.Milliseconds() > latest.Candidate.Milliseconds() {
+			latest = &inRowOrder[i]
 		}
 	}
 	if string(c.Expected.SubmittedAfter) == "null" {

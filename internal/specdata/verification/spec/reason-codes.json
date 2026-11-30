@@ -1,7 +1,7 @@
 [
   {
     "code": "configuration_error",
-    "meaning": "a check of step 0 fails (section 10.2): a keyring file or configured keyring fails its load checks, a run whose environment is not prod is not keyless and has no keyring source (section 6.4), an online run pins a network it has no source for, a source's identity read gives a value step 0 forbids, or a source policy's n is 0 or above the number of its network's sources",
+    "meaning": "a check of step 0 fails (section 10.2): a keyring file or configured keyring fails its load checks, a run whose environment is not prod is not keyless and has no keyring source (section 6.4), an online run pins a network it has no source for, a source's identity read gives a value step 0 forbids, the drand chain pins fail their load checks (section 6.5), or a source policy's n is 0 or above the number of its network's sources",
     "status": "bare",
     "step": "CONFIGURATION"
   },
@@ -112,6 +112,12 @@
     "step": "DERIVE"
   },
   {
+    "code": "drand_signature_invalid",
+    "meaning": "under the signature method, a drand entropy object's signature fails the check of section 6.5 under the pinned public key of the verifier's drand entropy pin",
+    "status": "fail",
+    "step": "DERIVE"
+  },
+  {
     "code": "key_event_mismatch",
     "meaning": "a key event fails a check of section 10.3 (its ids, its position, its handover signature, or the checks of its public_key's bytes), or the event at /signing_key_event/block does not introduce K (LINK_KEY_EVENT)",
     "status": "fail",
@@ -179,7 +185,7 @@
   },
   {
     "code": "entropy_mismatch",
-    "meaning": "the pulse, ledger or block read differs from the entropy object",
+    "meaning": "the pulse, ledger, block or drand round read differs from the entropy object",
     "status": "fail",
     "step": "SOURCES"
   },

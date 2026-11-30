@@ -53,8 +53,8 @@ func TestLoad_ReadsSources(t *testing.T) {
 			t.Errorf("%s: sources %+v", c.ID, c.Config.Sources)
 		}
 	}
-	if named != 19 {
-		t.Fatalf("%d cases name sources, want 19", named)
+	if named != 20 {
+		t.Fatalf("%d cases name sources, want 20", named)
 	}
 }
 

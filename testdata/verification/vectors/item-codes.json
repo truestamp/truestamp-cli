@@ -135,14 +135,14 @@
     },
     {
       "about": "the recomputed item_hash of positive/item-rotation-witness.proof.json",
-      "item_code": "RM3XZA6CN92D7N4H",
-      "item_hash": "c507dfa8ccaa44d3d48f6e5a1a6b3b374881c02b80857233234930c92af5aea9",
+      "item_code": "KMGKVA8ZV7P4MCVM",
+      "item_hash": "9d213da91fd9ec4a3369af06c3b6e9c83913c85096b27de0d3d1dbcc9ea173f2",
       "proof": "positive/item-rotation-witness.proof.json"
     },
     {
       "about": "the recomputed item_hash of positive/item.proof.json",
-      "item_code": "WX495M26THGQBJ68",
-      "item_hash": "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c",
+      "item_code": "1TQ3A92M2RM14M4G",
+      "item_hash": "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d",
       "proof": "positive/item.proof.json"
     },
     {
@@ -348,7 +348,7 @@
     },
     {
       "about": "an item_hash, the one of positive/item.proof.json",
-      "input": "65373438393264303436643436313735633864626465636262626337303561333638313664663538653635613265653138363163313030633136656235663863"
+      "input": "30656165333532343534313632383132353039373563643133333634646561393764643532376365373033636632383365623830663037303536663738393664"
     },
     {
       "about": "the empty value",

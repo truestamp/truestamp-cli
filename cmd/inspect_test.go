@@ -127,7 +127,7 @@ type soundVector struct {
 }
 
 // soundVectors are the vectors' sound proofs under positive/, each with
-// its trace, one or more of each of the six types.
+// its trace, one or more of each of the seven types.
 func soundVectors(t *testing.T) []soundVector {
 	t.Helper()
 	cases, err := vectorcases.Load()
@@ -154,8 +154,8 @@ func soundVectors(t *testing.T) []soundVector {
 		typ, _ := atPointer(vectorDocument(t, c.Proof), "/proof/type")
 		types[typ.(string)] = true
 	}
-	if len(out) != 11 || len(types) != 6 {
-		t.Fatalf("%d sound proofs with traces, of %d types; want 11 of all 6", len(out), len(types))
+	if len(out) != 12 || len(types) != 7 {
+		t.Fatalf("%d sound proofs with traces, of %d types; want 12 of all 7", len(out), len(types))
 	}
 	return out
 }
@@ -364,8 +364,8 @@ func TestCLI_Inspect_GivesTheRecomputedValueNotTheDeclaredOne(t *testing.T) {
 // carried_is and value_is).
 func TestCLI_Inspect_LabelsTheHandoverSignatureRow(t *testing.T) {
 	const file = "positive/block-rotation.proof.json"
-	const message = "7d5ec839df0deaf94d8c33c2c88d9a97b34d2c301342d634d9cf59178a2b08e3"
-	const signature = "lGwR5OSy9L_PQXi4cA8jZCdM6wU-P4FVhtRa4WMVb3D04NTxq90SXJ_dLYETb5leVcMVCj9PTjYTVELk1Pm1AA"
+	const message = "42d6fb6548970cb61c10e3131d732eba950f9ad903d04826986bb74d85721a7e"
+	const signature = "f-tRfzcMnMElUqyQFqRVkf2FCgZUO42n2rW0lL3s3VaB5yXivxaGlQC_6JXQ1w3c39uk7DSvMJOAHV_OWqCsAQ"
 	_, raw, code := inspectJSON(t, vectorcases.Path(file))
 	if code != 0 {
 		t.Fatalf("exit %d", code)
@@ -729,7 +729,7 @@ func TestCLI_Inspect_JSONShape(t *testing.T) {
 	common := []string{"block", "commitments", "constructions", "environment", "format", "signing_key_event", "type", "version"}
 	byType := map[string][]string{
 		"item": {"subject", "witnesses"}, "entropy_nist": {"subject"}, "entropy_stellar": {"subject"},
-		"entropy_bitcoin": {"subject"}, "block": nil, "beacon": {"observations"},
+		"entropy_bitcoin": {"subject"}, "entropy_drand": {"subject"}, "block": nil, "beacon": {"observations"},
 	}
 	for _, v := range soundVectors(t) {
 		t.Run(v.proof, func(t *testing.T) {

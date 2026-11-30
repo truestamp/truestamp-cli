@@ -7,15 +7,17 @@
 // files"): the kinds a verifier's step 0 reads, keyring and the sources'
 // identities, stellar_identity and bitcoin_identity, each through its own
 // method, and every read of a chain or an entropy source, NIST's pulse
-// among them, through [Replay.Answer]. The file stands as the
-// operator-pinned source of each Stellar and Bitcoin network whose
+// among them, through [Replay.Answer]. A file may hold drand_round reads,
+// which only a verifier of the read method of SPEC.md section 6.5 makes;
+// the CLI, of the signature method, never asks for one. The file stands as
+// the operator-pinned source of each Stellar and Bitcoin network whose
 // identity read it holds, or as each named source whose identity read it
 // holds ([Replay.Sources]), so a case that pins such a network, regtest
 // included, has a source for it.
 //
 // A record is {answer, read} or {answer, read, source}. Its source, present
-// only in a record of a read of a Stellar or Bitcoin network that the case's
-// sources name, is the name of the source that gives the answer, and a
+// only in a record of a read of a Stellar, Bitcoin or drand network that
+// the case's sources name, is the name of the source that gives the answer, and a
 // record without one answers for its network's one source (SPEC.md section
 // 13.2), so a read is found by the read and the source together, and no two
 // records hold the same read and the same source or both none.
@@ -125,8 +127,8 @@ var neverNotFound = map[string]bool{
 // case's online member writes it. The file is an object whose one member,
 // reads, is an array of {answer, read} and {answer, read, source} records,
 // no two with the same read and the same source or both without one; a
-// source is an ASCII16, and only a read of a Stellar or Bitcoin network,
-// one whose kind begins stellar_ or bitcoin_, has one; each answer is
+// source is an ASCII16, and only a read of a Stellar, Bitcoin or drand
+// network, one whose kind begins stellar_, bitcoin_ or drand_, has one; each answer is
 // {outcome: found, value}, {outcome: not_found} or {outcome: unreachable,
 // reason}, and a kind that is never not_found has no such answer; a keyring
 // read's found value is exactly {keyring}; and an identity read is exactly
@@ -200,8 +202,8 @@ func ParseReplay(data []byte) (*Replay, error) {
 		if hasSource && (!isName || !ascii16.MatchString(name)) {
 			return fail("record %d's source is not an ASCII16", i)
 		}
-		if hasSource && !strings.HasPrefix(kind, "stellar_") && !strings.HasPrefix(kind, "bitcoin_") {
-			return fail("record %d has a source, though its read, of kind %q, is of no Stellar or Bitcoin network", i, kind)
+		if hasSource && !strings.HasPrefix(kind, "stellar_") && !strings.HasPrefix(kind, "bitcoin_") && !strings.HasPrefix(kind, "drand_") {
+			return fail("record %d has a source, though its read, of kind %q, is of no Stellar, Bitcoin or drand network", i, kind)
 		}
 		parsed, err := answerOf(answer, kind)
 		if err != nil {

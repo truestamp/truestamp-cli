@@ -174,7 +174,7 @@ func nodes(proof map[string]any) []proofNode {
 // by the spec schema's $defs, or "" for none.
 func classOf(t *testing.T, text string) string {
 	t.Helper()
-	for _, name := range []string{"HEX64", "KID", "B64U32", "B64U64", "TIME", "NISTTIME", "NISTHEX", "UUID7", "HEXBYTES", "ASCII16", "ASCII128"} {
+	for _, name := range []string{"HEX64", "KID", "B64U32", "B64U64", "TIME", "NISTTIME", "NISTHEX", "DRANDSIG", "UUID7", "HEXBYTES", "ASCII16", "ASCII128"} {
 		if len(proofSchema.Failures(text, "$defs", name)) == 0 {
 			return name
 		}
@@ -214,12 +214,12 @@ func TestShape_ANewlineOnAnyStringFailsAtIt(t *testing.T) {
 			}
 		}
 	}
-	for _, class := range []string{"HEX64", "KID", "B64U32", "B64U64", "TIME", "NISTTIME", "NISTHEX", "UUID7", "HEXBYTES", "ASCII16", "ASCII128"} {
+	for _, class := range []string{"HEX64", "KID", "B64U32", "B64U64", "TIME", "NISTTIME", "NISTHEX", "DRANDSIG", "UUID7", "HEXBYTES", "ASCII16", "ASCII128"} {
 		if classes[class] == 0 {
 			t.Errorf("no string of the class %q: %v", class, classes)
 		}
 	}
-	if classes["HEX64"] < 300 || tested < 600 || literals["format"] != 11 || literals["type"] < 11 ||
+	if classes["HEX64"] < 300 || tested < 600 || literals["format"] != 12 || literals["type"] < 12 ||
 		literals["network"] == 0 || literals["source"] == 0 || literals["alg"] != 0 {
 		t.Errorf("%d strings, by class %v, by member %v", tested, classes, literals)
 	}

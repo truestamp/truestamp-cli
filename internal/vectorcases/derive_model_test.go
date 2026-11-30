@@ -1,9 +1,9 @@
 // Copyright (c) 2019-2026 Truestamp, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// An independent model of DERIVE (SPEC.md section 10.2, step 9 (a) to (e),
-// with the key events of section 10.3 and the Bitcoin evidence of
-// bitcoin_model_test.go), and the value classes of
+// An independent model of DERIVE (SPEC.md section 10.2, step 9 (a) to (f),
+// with the key events of section 10.3, the Bitcoin evidence of
+// bitcoin_model_test.go and the drand signatures of drand_model_test.go), and the value classes of
 // spec/value-classes.json (section 3.7), for the runner. The model shares
 // no code with internal/verifier or internal/registry: it reads each prefix
 // byte from spec/prefixes.json and each small-order key from
@@ -66,6 +66,12 @@ type modelCheck struct {
 	refused            string
 	uncompared         bool
 	rule               string
+	// chainHash, candidate and step are a drand signature's (drand_model_test.go):
+	// the pinned chain's hash, the candidate of a pass and the step of
+	// DrandVerify that refused a failure.
+	chainHash string
+	candidate map[string]any
+	step      int
 }
 
 // equal is the traced check that declared equals recomputed, failing with
@@ -95,7 +101,13 @@ func order(part, construction string, inputs []string, declared, bound any, hold
 // check compares none, and the refusal's step when it names one.
 func (m modelCheck) values() map[string]any {
 	out := map[string]any{"construction": m.construction}
+	if m.chainHash != "" {
+		out["chain_hash"] = m.chainHash
+	}
 	if m.status != "fail" {
+		if m.candidate != nil {
+			out["candidate"] = m.candidate
+		}
 		return out
 	}
 	if m.rule != "" {
@@ -108,6 +120,9 @@ func (m modelCheck) values() map[string]any {
 	}
 	if m.refused != "" {
 		out["refused"] = m.refused
+	}
+	if m.step != 0 {
+		out["step"] = strictjson.Number(float64(m.step))
 	}
 	return out
 }
@@ -236,20 +251,21 @@ func sortedPointers(pointers ...string) []string {
 }
 
 // model returns the model's checks of P, signed by the key whose B64U32
-// is k, in a run whose attribution is attribution: (a) the subject
-// hashes, (b) each block node's block_hash and, with metadata.genesis, its
-// height and previous_block_hash, then the checks of the key event its
-// record carries, (c) each commitment entry's epoch_hash, (d) each
-// Bitcoin entry's evidence (modelBitcoin), and the links:
-// LINK_INCLUSION's root and size of each inclusion proof, LINK_WITNESS,
-// LINK_HEAD, LINK_KEY_EVENT and LINK_CHAIN_ORDER. The runner compares them
+// is k, in a run whose attribution is attribution and whose drand entropy
+// pin is drandPin: (a) the subject hashes, (b) each block node's
+// block_hash and, with metadata.genesis, its height and
+// previous_block_hash, then the checks of the key event its record
+// carries, (c) each commitment entry's epoch_hash, (d) each Bitcoin
+// entry's evidence (modelBitcoin), the links: LINK_INCLUSION's root and
+// size of each inclusion proof, LINK_WITNESS, LINK_HEAD, LINK_KEY_EVENT
+// and LINK_CHAIN_ORDER, and (f) each drand signature (modelDrand). The runner compares them
 // by part and construction; of the checks at one part with one
 // construction, such as a beacon's roots at /block/record/merkle_root or
 // the check of a key's bytes and LINK_KEY_EVENT at the signing key event's
 // public_key, the model gives them in the order of step 9's parts and, for
 // the roots, in the document order of their proofs, by the names P holds,
 // sorted.
-func model(t *testing.T, proof map[string]any, k, attribution string) []modelCheck {
+func model(t *testing.T, proof map[string]any, k, attribution, drandPin string) []modelCheck {
 	t.Helper()
 	var out []modelCheck
 	hash := func(part, name, preimage string) {
@@ -355,7 +371,7 @@ func model(t *testing.T, proof map[string]any, k, attribution string) []modelChe
 			out = append(out, order(part, "chain_order", []string{part, "/commitments/bitcoin/height"}, height, committed, height <= committed))
 		}
 	}
-	return out
+	return append(out, modelDrand(t, proof, drandPin)...)
 }
 
 // modelHeight is the height a block record counts as (SPEC.md section
@@ -675,7 +691,7 @@ func checkDerive(t *testing.T, c vectorcases.Case, run *verifier.Run) {
 	t.Helper()
 	proof := proofOf(t, c)
 	groups := map[string][]modelCheck{}
-	for _, m := range model(t, proof, keyOf(t, c), run.Attribution) {
+	for _, m := range model(t, proof, keyOf(t, c), run.Attribution, c.Config.Networks.Entropy["drand"]) {
 		key := m.part + " " + m.construction
 		groups[key] = append(groups[key], m)
 	}

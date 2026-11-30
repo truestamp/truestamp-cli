@@ -36,7 +36,7 @@
       "answer": {
         "outcome": "found",
         "value": {
-          "hash": "066ee8ed37e3b69aaef26bca28f2818674e61412e1be5bc8f17b0e4cc5971386",
+          "hash": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
           "median_time_past": 1790387220,
           "transaction_count": 5
         }
@@ -52,7 +52,7 @@
       "answer": {
         "outcome": "found",
         "value": {
-          "hash": "066ee8ed37e3b69aaef26bca28f2818674e61412e1be5bc8f17b0e4cc5971386",
+          "hash": "26ca35a02e4c3c7dc25f6c81fa9dc8a9077c4c37d0d0ab6d4a257cdc19651e4f",
           "median_time_past": 1790387220,
           "transaction_count": 5
         }
@@ -68,7 +68,7 @@
       "answer": {
         "outcome": "found",
         "value": {
-          "hash": "2b4c5e52fb6fd5cf367f2eb1a6ae05ca95ba558b6e3492f20b86d06eac8310c6",
+          "hash": "2a5317c78f9450b576e8860acc31dfa65486bfd5e9c60a0a0a7758d6e0e70168",
           "median_time_past": 1790387820,
           "transaction_count": 1
         }
@@ -84,7 +84,7 @@
       "answer": {
         "outcome": "found",
         "value": {
-          "hash": "2b4c5e52fb6fd5cf367f2eb1a6ae05ca95ba558b6e3492f20b86d06eac8310c6",
+          "hash": "2a5317c78f9450b576e8860acc31dfa65486bfd5e9c60a0a0a7758d6e0e70168",
           "median_time_past": 1790387820,
           "transaction_count": 1
         }
@@ -147,6 +147,19 @@
         "network": "regtest"
       },
       "source": "b"
+    },
+    {
+      "answer": {
+        "outcome": "found",
+        "value": {
+          "signature": "a0e29060d8362d6d49fdb4c925ff8e18150f02f507ac9a71b70e8df572957bb16425753b7f95069f84e99d3731365fa7"
+        }
+      },
+      "read": {
+        "kind": "drand_round",
+        "network": "testnet",
+        "round": 33718272
+      }
     },
     {
       "answer": {
@@ -207,13 +220,13 @@
         "outcome": "found",
         "value": {
           "ledger": 1000255,
-          "memo": "488e6583a192071810724dd392b551c4ca119ca6688deb9034683eb42eba1364",
+          "memo": "7a1b42ec7ce7b69dd2f30ab3e3085dbc5cdcab4276025f6e601bf89000588072",
           "memo_type": "hash",
           "successful": true
         }
       },
       "read": {
-        "hash": "860d4085c0af0b5f8cadff2bb0647cf75bbd16901817684dc4e180c200c70681",
+        "hash": "24ac5448c4acfdf98fde18c6c66a24e692219066161774f881034e309e3f5acd",
         "kind": "stellar_transaction",
         "network": "testnet"
       }

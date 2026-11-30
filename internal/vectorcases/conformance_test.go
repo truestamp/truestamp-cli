@@ -106,7 +106,7 @@ func conformance(t *testing.T, c vectorcases.Case, got outcome) []string {
 	if !rowsEqual(rows, c.Expected.Rows) {
 		t.Fatalf("rows\n  %v\nwant\n  %v", rows, c.Expected.Rows)
 	}
-	if c.Config.Online != nil {
+	if c.Config.Online != nil || carriesDrand(t, c) {
 		for _, edge := range []struct {
 			name      string
 			got, want jsontext.Value
@@ -142,6 +142,48 @@ func conformance(t *testing.T, c vectorcases.Case, got outcome) []string {
 		compared = append(compared, "the trace")
 	}
 	return compared
+}
+
+// carriesDrand reports whether case c's proof carries a drand entropy
+// object (SPEC.md section 13.1): an object whose source is drand at
+// /proof/subject/entropy, at a member of /proof/witnesses or at the entropy
+// of a member of /proof/observations, whatever else the proof holds. A
+// proof the strict reader refuses carries none, since its case is a bare
+// rejection.
+func carriesDrand(t *testing.T, c vectorcases.Case) bool {
+	t.Helper()
+	data, err := os.ReadFile(c.ProofPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := strictjson.Parse(data)
+	if err != nil {
+		return false
+	}
+	envelope, _ := document.(map[string]any)
+	proof, _ := envelope["proof"].(map[string]any)
+	isDrand := func(value any) bool {
+		object, _ := value.(map[string]any)
+		return object["source"] == "drand"
+	}
+	if subject, ok := proof["subject"].(map[string]any); ok && isDrand(subject["entropy"]) {
+		return true
+	}
+	if witnesses, ok := proof["witnesses"].(map[string]any); ok {
+		for _, witness := range witnesses {
+			if isDrand(witness) {
+				return true
+			}
+		}
+	}
+	if observations, ok := proof["observations"].(map[string]any); ok {
+		for _, observation := range observations {
+			if o, ok := observation.(map[string]any); ok && isDrand(o["entropy"]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // fetchedAt is a read's fetched_at member as JCS writes it, the one
@@ -245,17 +287,21 @@ func citation(t *testing.T) (commit, manifest string) {
 	return commit, hex.EncodeToString(sum[:])
 }
 
-// The conformance test of SPEC.md section 13.1: this verifier gives the
-// expected output of every case of cases.json, all 484, each of the 89
-// online ones answered from its replay file by the replay adapter
-// (SPEC.md section 13.2), as section 13.1 compares it (conformance): the
-// 65 bare rejections by code and sub_reason, and the 419 reports by label
-// and every row, the 83 online reports by their edges too, the one case
-// whose expected gives a code (two_steps-policy-derive) by that code, and
-// the 28 cases that name one of the 11 sound traces by that trace. It logs the claim of conformance
-// section 13.1 asks for, the spec commit and the digest of MANIFEST.sha256
-// (citation). Each case also goes through verifier.Verify, which `truestamp
-// verify` runs, and its encoded output must equal the runner's (shipped).
+// The conformance test of SPEC.md section 13.1: this verifier, of the
+// signature method of section 6.5, gives the expected output of every case
+// of cases.json, all 540, each of the 95 online ones answered from its
+// replay file by the replay adapter (SPEC.md section 13.2), as section 13.1
+// compares it (conformance) with each case's expected, never its
+// expected_read, the read method's: the 65 bare rejections by code and
+// sub_reason, and the 475 reports by label and every row, by their edges
+// too the 89 online reports and the 213 offline ones whose proof carries a
+// drand entropy object, the one case whose expected gives a code
+// (two_steps-policy-derive) by that code, and the 30 cases that name one
+// of the 12 sound traces by that trace. It logs the claim of conformance
+// section 13.1 asks for, the spec commit, the digest of MANIFEST.sha256
+// and the drand method (citation). Each case also goes through
+// verifier.Verify, which `truestamp verify` runs, and its encoded output
+// must equal the runner's (shipped).
 // Mutants killed, each in internal/verifier: laterSteps with CHAIN and
 // SOURCES swapped, or with WINDOW and EXPECTED_HASH swapped (Verify's rows
 // come in another order than the runner's, which the cases hold); Verdict giving
@@ -265,15 +311,18 @@ func citation(t *testing.T) (commit, manifest string) {
 // unit of its class late, a second or, for NIST, a millisecond (every
 // drawn edge's instant differs); Rejection.Value
 // writing no sub_reason (the 47 rejections with one differ); TraceRow.Value
-// writing no part (every sound trace differs).
+// writing no part (every sound trace differs); windowClosed drawing no
+// submitted-after edge (every offline sound proof with a drand object
+// differs); and the drand check passing every signature (each
+// drand-<refusal> case's DERIVE row differs).
 func TestConformance(t *testing.T) {
 	commit, manifest := citation(t)
 	cases, err := vectorcases.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 484 {
-		t.Fatalf("cases.json holds %d cases, want 484", len(cases))
+	if len(cases) != 540 {
+		t.Fatalf("cases.json holds %d cases, want 540", len(cases))
 	}
 	tally := map[string]int{}
 	for _, c := range cases {
@@ -291,8 +340,8 @@ func TestConformance(t *testing.T) {
 		})
 	}
 	want := map[string]int{
-		"matched": 484, "online": 89, "bare rejection": 65, "report": 419,
-		"the code": 1, "the edges": 83, "the trace": 28, "through Verify": 484,
+		"matched": 540, "online": 95, "bare rejection": 65, "report": 475,
+		"the code": 1, "the edges": 302, "the trace": 30, "through Verify": 540,
 	}
 	if len(tally) != len(want) {
 		t.Fatalf("tally %v, want %v", tally, want)
@@ -302,13 +351,13 @@ func TestConformance(t *testing.T) {
 			t.Fatalf("tally %v, want %v", tally, want)
 		}
 	}
-	t.Logf("conforms to truestamp-verification %s, MANIFEST.sha256 %s: %d cases", commit, manifest, tally["matched"])
+	t.Logf("conforms to truestamp-verification %s, MANIFEST.sha256 %s, drand method signature: %d cases", commit, manifest, tally["matched"])
 }
 
 // One source configured for a network through a case's sources, under
 // each policy of SPEC.md section 9, first, at_least 1 and all, gives the
 // output of the case, which names no sources and so has one source under
-// first (section 13.2): each of the 70 online cases that names none, run
+// first (section 13.2): each of the 75 online cases that names none, run
 // again with each network its replay file stands for given its one source
 // under each policy, matches as the conformance test compares it, and the
 // runner's checkSources holds each run to the policy given. Mutant killed:
@@ -353,7 +402,7 @@ func TestConformance_OneSourceUnderEachPolicyIsNoSources(t *testing.T) {
 			runs++
 		}
 	}
-	if runs != 70*3 {
-		t.Fatalf("%d runs, want %d: three for each of the 70 online cases that name no sources", runs, 70*3)
+	if runs != 75*3 {
+		t.Fatalf("%d runs, want %d: three for each of the 75 online cases that name no sources", runs, 75*3)
 	}
 }

@@ -68,6 +68,7 @@ const (
 	ReasonNetworkMismatch           Reason = "network_mismatch"
 	ReasonDerivationMismatch        Reason = "derivation_mismatch"
 	ReasonBitcoinEvidenceInvalid    Reason = "bitcoin_evidence_invalid"
+	ReasonDrandSignatureInvalid     Reason = "drand_signature_invalid"
 	ReasonKeyEventMismatch          Reason = "key_event_mismatch"
 	ReasonOrderingViolation         Reason = "ordering_violation"
 	ReasonNotAttributable           Reason = "not_attributable"
@@ -113,7 +114,7 @@ var reasonTable = []ReasonEntry{
 		Code:    ReasonConfigurationError,
 		Status:  StatusBare,
 		Step:    "CONFIGURATION",
-		Meaning: "a check of step 0 fails (section 10.2): a keyring file or configured keyring fails its load checks, a run whose environment is not prod is not keyless and has no keyring source (section 6.4), an online run pins a network it has no source for, a source's identity read gives a value step 0 forbids, or a source policy's n is 0 or above the number of its network's sources",
+		Meaning: "a check of step 0 fails (section 10.2): a keyring file or configured keyring fails its load checks, a run whose environment is not prod is not keyless and has no keyring source (section 6.4), an online run pins a network it has no source for, a source's identity read gives a value step 0 forbids, the drand chain pins fail their load checks (section 6.5), or a source policy's n is 0 or above the number of its network's sources",
 	},
 	{
 		Code:    ReasonInputTooLarge,
@@ -208,6 +209,12 @@ var reasonTable = []ReasonEntry{
 		Meaning: "a raw_transaction or txoutproof that is not well formed, including a header hash above the target its own nBits encodes (section 10.2, step 9)",
 	},
 	{
+		Code:    ReasonDrandSignatureInvalid,
+		Status:  StatusFail,
+		Step:    "DERIVE",
+		Meaning: "under the signature method, a drand entropy object's signature fails the check of section 6.5 under the pinned public key of the verifier's drand entropy pin",
+	},
+	{
 		Code:    ReasonKeyEventMismatch,
 		Status:  StatusFail,
 		Step:    "DERIVE",
@@ -277,7 +284,7 @@ var reasonTable = []ReasonEntry{
 		Code:    ReasonEntropyMismatch,
 		Status:  StatusFail,
 		Step:    "SOURCES",
-		Meaning: "the pulse, ledger or block read differs from the entropy object",
+		Meaning: "the pulse, ledger, block or drand round read differs from the entropy object",
 	},
 	{
 		Code:    ReasonWindowNotEstablished,

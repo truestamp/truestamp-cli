@@ -120,12 +120,17 @@ func (r *Run) readChain(record SourceRecord, read map[string]any) SourceRead {
 // one (SPEC.md sections 11.1, 11.2 and 11.5): the row's Step and Part, the
 // Candidate its counted sources share, and Counted, those sources, the one
 // whose outcome the row took under first and every source that passed
-// under at_least n or all, in the order of the network's sources.
+// under at_least n or all, in the order of the network's sources. A drand
+// row of DERIVE that passed (section 10.2, step 9 (f)) has a candidate
+// that rests on no read: its Step is DERIVE, its Part the object's
+// signature, Counted is empty, and Signer is the drand network whose
+// pinned key verified the signature, "" for every other row.
 type RowCandidate struct {
 	Step      string
 	Part      string
 	Candidate Candidate
 	Counted   []AskedSource
+	Signer    string
 }
 
 // chainRow is one row CHAIN made under an open gate, and the candidate it
