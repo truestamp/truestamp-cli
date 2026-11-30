@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 [![Go Reference](https://pkg.go.dev/badge/github.com/truestamp/truestamp-cli.svg)](https://pkg.go.dev/github.com/truestamp/truestamp-cli)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-Standalone Go CLI for cryptographic timestamping with [Truestamp](https://www.truestamp.com). Verifies Truestamp proofs end to end, as SPEC.md in [truestamp/truestamp-verification](https://github.com/truestamp/truestamp-verification) defines them: the envelope and its Ed25519 signature, the signer's key, every value a check compares, every Merkle inclusion walk and every link, the commitments to Stellar and Bitcoin, and the entropy sources behind the submission window. Every value a check compares and every Merkle inclusion walk is recomputed locally from what the proof carries, and the signature is verified locally. A `verified` result needs the keyring read from www.truestamp.com in that run: offline, or with a keyring you supply, the proof is attributed to the keys built into this CLI or to that keyring, and offline no submission window is established.
+Standalone Go CLI for cryptographic timestamping with [Truestamp](https://www.truestamp.com). Verifies Truestamp proofs end to end, as SPEC.md in [truestamp/truestamp-verification](https://github.com/truestamp/truestamp-verification) defines them: the envelope and its Ed25519 signature, the signer's key, every value a check compares, every Merkle inclusion walk and every link, the commitments to Stellar and Bitcoin, and the entropy sources behind the submission window. Every value a check compares and every Merkle inclusion walk is recomputed locally from what the proof carries, the signature is verified locally, and so is each drand round's BLS12-381 signature, against the public key of the drand chain the run pins (SPEC.md section 6.5), with drand's own Go library and no read. A `verified` result needs the keyring read from www.truestamp.com in that run: offline, or with a keyring you supply, the proof is attributed to the keys built into this CLI or to that keyring, and offline no submission window is established, though a verified drand round still gives its submitted-after edge.
 
 Ships as a single self-contained binary. Release builds are pure Go with cgo disabled, so there is no interpreter or language runtime to install.
 
@@ -207,7 +207,7 @@ and `hash_type` keys; scripts can use `jq 'has("hash")'` to branch
 on the mode. Both modes carry the item's `id`, its `item_hash` and its
 `item_code`.
 
-Every item has a UUIDv7 `id` and an **item code**, 16 characters such as `WX495M26THGQBJ68` (SPEC.md section 3.9): a short name for the item, for people and links, written from the leftmost 75 bits of its `item_hash` and a check symbol. `items get`, `items update` and `proofs get` take an item by its UUIDv7, its code or its whole `item_hash`. Nothing is trimmed: a UUIDv7 or an `item_hash` is read in either case, and an item code as SPEC.md section 3.9 lets it be typed (any case, `I` and `L` read as `1` and `O` as `0`, and one space, hyphen or underscore allowed between its groups of four) and is sent in its one spelling. A code is a name, not a check: two items whose `item_hash` values begin with the same 75 bits share one, so where identity matters compare the whole `item_hash`.
+Every item has a UUIDv7 `id` and an **item code**, 16 characters such as `1TQ3A92M2RM14M4G` (SPEC.md section 3.9): a short name for the item, for people and links, written from the leftmost 75 bits of its `item_hash` and a check symbol. `items get`, `items update` and `proofs get` take an item by its UUIDv7, its code or its whole `item_hash`. Nothing is trimmed: a UUIDv7 or an `item_hash` is read in either case, and an item code as SPEC.md section 3.9 lets it be typed (any case, `I` and `L` read as `1` and `O` as `0`, and one space, hyphen or underscore allowed between its groups of four) and is sent in its one spelling. A code is a name, not a check: two items whose `item_hash` values begin with the same 75 bits share one, so where identity matters compare the whole `item_hash`.
 
 ### Download a proof
 
@@ -216,27 +216,27 @@ After an item has been committed to a block and to a public chain, download its 
 The proof goes to **stdout** by default, so it composes:
 
 ```sh
-truestamp proofs get WX495M26THGQBJ68 | truestamp verify --offline
-truestamp proofs get WX495M26THGQBJ68 > proof.json
+truestamp proofs get 1TQ3A92M2RM14M4G | truestamp verify --offline
+truestamp proofs get 1TQ3A92M2RM14M4G > proof.json
 ```
 
 Or name a path with `-o` / `--out`, or let `--to-file` pick the conventional name in the current directory. The two are mutually exclusive, and the receipt card is written to stderr so stdout stays pipeable:
 
 ```sh
-truestamp proofs get -o /tmp/proof.json WX495M26THGQBJ68
-truestamp proofs get --to-file WX495M26THGQBJ68          # WX495M26THGQBJ68.proof.json
+truestamp proofs get -o /tmp/proof.json 1TQ3A92M2RM14M4G
+truestamp proofs get --to-file 1TQ3A92M2RM14M4G          # 1TQ3A92M2RM14M4G.proof.json
 ```
 
 Choose how the proof carries the constructions text (SPEC.md section 7.2): `full`, the default, carries the text itself, `reference` its URL, which names its SHA-256, and `none` neither. Each mode is its own signed document, the verdict never depends on it, and `--to-file` names them alike.
 
 ```sh
-truestamp proofs get --constructions reference --to-file WX495M26THGQBJ68   # WX495M26THGQBJ68.proof.json
+truestamp proofs get --constructions reference --to-file 1TQ3A92M2RM14M4G   # 1TQ3A92M2RM14M4G.proof.json
 ```
 
 An item's whole `item_hash`, 64 hex characters, needs `--type item`, since nothing else is named by a hash here:
 
 ```sh
-truestamp proofs get --type item e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c
+truestamp proofs get --type item 0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d
 ```
 
 Before anything is written, the served proof is checked against the item asked for: its record must carry the UUIDv7 given, or the `item_hash` recomputed from its record must give the item code given, or be the whole `item_hash` given. Otherwise the run refuses with "the server returned a proof for a different item" and writes nothing.
@@ -515,7 +515,7 @@ sources = [
 ]
 ```
 
-`--trace FILE` writes the run's trace (SPEC.md section 10.6) to FILE: one row for each recomputed value, its declared value and what it was compared with. No option selects a NIST source or a network pin, and the filename is never consulted.
+`--trace FILE` writes the run's trace (SPEC.md section 10.6) to FILE: one row for each recomputed value, its declared value and what it was compared with. No option selects a NIST source, a drand relay or a network pin, and the filename is never consulted.
 
 Because `--offline` and `--remote` are also config keys, an ambient `TRUESTAMP_VERIFY_OFFLINE` (or `[verify] offline = true` in `config.toml`) makes every run offline, and an offline run is never `verified` (exit `7` at best). A script that needs a full check reads the exit code, which is `0` only for `verified`.
 
@@ -526,8 +526,8 @@ Because `--offline` and `--remote` are also config keys, an ambient `TRUESTAMP_V
 - Step 0, **CONFIGURATION**: the environment the run checks, the network pins, the sources and the keyring that governs, before the file is read. Online, each Stellar and Bitcoin source's network is confirmed first: a source that answers for the wrong network is `configuration_error`.
 - Steps 1 to 3, **READ**, **PARSE** and **ENVELOPE**: the file is at most 262,144 octets, is one strict JSON text, and is exactly the envelope `{proof, signature}`. A failure at these steps is a bare rejection, `{code, message}`, with a `sub_reason` beside them for `malformed_json` and `invalid_envelope` alone, and no report.
 - Steps 4 to 6, **ENVIRONMENT**, **KEY_BINDING** and **SIGNATURE**: the environment marker against the run's environment, the signer's key against the keyring, and the strict Ed25519 signature over `proof_hash`. A failure here ends the run.
-- Steps 7 to 9, **SHAPE**, **POLICY** and **DERIVE**: the schema, every network against the pins, and every value a check compares and every inclusion walk recomputed from the values the proof carries, and every link checked.
-- Steps 10 to 12, **CHAIN**, **SOURCES** and **WINDOW**: online, each Stellar and Bitcoin commitment and each entropy observation read from its source, and the submitted-after and submitted-before edges drawn from what was read. Offline, each is a skip.
+- Steps 7 to 9, **SHAPE**, **POLICY** and **DERIVE**: the schema, every network against the pins, and every value a check compares and every inclusion walk recomputed from the values the proof carries, every link checked, and each drand entropy object's signature verified against its pinned chain's key, offline too; one that verifies gives its round's time, drawn from the pins, as a candidate for the submitted-after edge (`drand_round_signed`).
+- Steps 10 to 12, **CHAIN**, **SOURCES** and **WINDOW**: online, each Stellar and Bitcoin commitment and each NIST, Stellar and Bitcoin entropy observation read from its source (no drand relay is read: DERIVE has checked each drand round), and the submitted-after and submitted-before edges drawn from what was read and from the drand rounds verified. Offline, each CHAIN and SOURCES row is a skip, and only a drand round can give an edge, the submitted-after one.
 - Step 13, **EXPECTED_HASH**: `--expected-hash` against `claims.hash`.
 - Step 14, **VERDICT**: the label.
 

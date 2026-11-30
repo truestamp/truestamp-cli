@@ -844,34 +844,34 @@ whole `item_hash`. Substitute one of your own committed items
 
 ```sh
 # Written to the conventional file name in the cwd, <CODE>.proof.json
-truestamp proofs get WX495M26THGQBJ68 --to-file
+truestamp proofs get 1TQ3A92M2RM14M4G --to-file
 #   Proof Downloaded
 #
-#            File  WX495M26THGQBJ68.proof.json
+#            File  1TQ3A92M2RM14M4G.proof.json
 #            Size  16,412 bytes
-#       Item hash  e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c
-#       Item code  WX495M26THGQBJ68
+#       Item hash  0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d
+#       Item code  1TQ3A92M2RM14M4G
 #            Type  item
 #   Constructions  full
-#         Details  https://www.truestamp.com/items/WX495M26THGQBJ68
-#          Verify  https://www.truestamp.com/verify/item/WX495M26THGQBJ68
+#         Details  https://www.truestamp.com/items/1TQ3A92M2RM14M4G
+#          Verify  https://www.truestamp.com/verify/item/1TQ3A92M2RM14M4G
 
 # Same, with the type stated rather than inferred (identical behaviour)
-truestamp proofs get --type item --to-file WX495M26THGQBJ68
+truestamp proofs get --type item --to-file 1TQ3A92M2RM14M4G
 
 # The code may be typed in any case, with I and L read as 1 and O as 0,
 # and with one space, hyphen or underscore between its groups of four; it
 # is sent in its one spelling
-truestamp proofs get wx49-5m26-thgq-bj68 -o contract.proof.json
+truestamp proofs get 1tq3-a92m-2rm1-4m4g -o contract.proof.json
 
 # By the item's UUIDv7 id: one extra round trip resolves it as an item
 truestamp proofs get 01a0db66-c2e0-78a4-b8cc-12b11bc97493 -o contract.proof.json
 
 # By the whole item_hash, which needs --type item
-truestamp proofs get --type item e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c -o contract.proof.json
+truestamp proofs get --type item 0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d -o contract.proof.json
 
 # The constructions text by reference rather than in full; the same file name
-truestamp proofs get --constructions reference --to-file WX495M26THGQBJ68
+truestamp proofs get --constructions reference --to-file 1TQ3A92M2RM14M4G
 ```
 
 Before anything is written, the served proof is checked against the item
@@ -929,8 +929,8 @@ truestamp proofs get 01a0db66-c2e0-78a4-b8cc-12b11bc97493 | truestamp verify --o
 # Environment:  test, not production: this run checks proofs of Truestamp's test environment
 # Type:         item
 # Subject id:   01a0db66-c2e0-78a4-b8cc-12b11bc97493 (declared by the signer, not attributed to Truestamp)
-# Item hash:    e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c (recomputed from the subject's record)
-# Item code:    WX495M26THGQBJ68 (of that item_hash: a name for the item, not a check)
+# Item hash:    0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d (recomputed from the subject's record)
+# Item code:    1TQ3A92M2RM14M4G (of that item_hash: a name for the item, not a check)
 
 # Entropy proofs take the UUIDv7 id of an entropy observation, which
 # `truestamp entropy list` prints. An observation's id resolves as its own
@@ -948,17 +948,17 @@ are refused. Mismatches, bad type names and conflicting output flags all
 fail locally with exit code 1:
 
 ```sh
-truestamp proofs get --type block WX495M26THGQBJ68
+truestamp proofs get --type block 1TQ3A92M2RM14M4G
 # --type block requires a UUIDv7 id (e.g. 019d6a32-13e6-72b0-97e5-3779231ea97b); got an item code, which names only an item
 
-truestamp proofs get e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c
-# "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c" is 64 hex characters, which names a subject only as an item's item_hash: pass --type item to fetch that item's proof
+truestamp proofs get 0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d
+# "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d" is 64 hex characters, which names a subject only as an item's item_hash: pass --type item to fetch that item's proof
 
 truestamp proofs get 01a0db66c2e078a4b8cc12b11bc97493
 # "01a0db66c2e078a4b8cc12b11bc97493" is 32 hex characters, which is no id: proofs get takes a UUIDv7 id (e.g. 019d6a32-13e6-72b0-97e5-3779231ea97b), an item code (e.g. 9WBPKNV7SCP87VZW) or, with --type item, an item_hash
 
-truestamp proofs get WX495M26THGQBJ69
-# "WX495M26THGQBJ69" has the shape of an item code but is not one: a symbol is mistyped or two are exchanged
+truestamp proofs get 1TQ3A92M2RM14M4H
+# "1TQ3A92M2RM14M4H" has the shape of an item code but is not one: a symbol is mistyped or two are exchanged
 
 truestamp proofs get --type entropy-nist 01a0db65-ec08-72a4-b5c3-508641e22274
 # --type must be one of item | entropy_nist | entropy_stellar | entropy_bitcoin | block | beacon, got "entropy-nist"
@@ -1111,16 +1111,16 @@ Trust root:   supplied_keyring, from keyring.test.json, SHA-256 e06820401e366a53
 Environment:  test, not production: this run checks proofs of Truestamp's test environment
 Type:         item
 Subject id:   01a0db66-c2e0-78a4-b8cc-12b11bc97493 (declared by the signer, not attributed to Truestamp)
-Item hash:    e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c (recomputed from the subject's record)
-Item code:    WX495M26THGQBJ68 (of that item_hash: a name for the item, not a check)
-Submitted after:  not established in this run (offline at /witnesses/entropy_bitcoin, offline at /witnesses/entropy_nist, offline at /witnesses/entropy_stellar)
+Item hash:    0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d (recomputed from the subject's record)
+Item code:    1TQ3A92M2RM14M4G (of that item_hash: a name for the item, not a check)
+Submitted after:  2026-09-26T01:45:09Z (drand_round_signed, signed by drand testnet, verified in this run against its pinned key)
 Submitted before: not established in this run (offline at /commitments/bitcoin, offline at /commitments/stellar)
-Rows:         75 (64 pass, 0 fail, 9 skip, 0 warn, 2 info)
+Rows:         78 (67 pass, 0 fail, 9 skip, 0 warn, 2 info)
   info DERIVE not_attributable at /signing_key_event/block/record/metadata/key_event/public_key: The key event at /signing_key_event/block introduces the key that signed this proof, but this run does not attribute the proof to Truestamp, so it shows no Truestamp key history.
   skip CHAIN offline at /commitments/bitcoin: Not read: this run is offline. Confirming it needs reading the best-chain block at height 222 from a source of the pinned Bitcoin regtest network, with the tip at least 10 blocks above it, and then the block 10 above it, for its median time past.
-  skip CHAIN offline at /commitments/stellar: Not read: this run is offline. Confirming it needs reading the transaction 860d4085c0af0b5f8cadff2bb0647cf75bbd16901817684dc4e180c200c70681 from a source of the pinned Stellar testnet network, which must be in ledger 1000255, and then that ledger, for its close time.
+  skip CHAIN offline at /commitments/stellar: Not read: this run is offline. Confirming it needs reading the transaction 24ac5448c4acfdf98fde18c6c66a24e692219066161774f881034e309e3f5acd from a source of the pinned Stellar testnet network, which must be in ledger 1000255, and then that ledger, for its close time.
   skip CHAIN offline at /signing_key_event/commitments/bitcoin: Not read: this run is offline. Confirming it needs reading the best-chain block at height 222 from a source of the pinned Bitcoin regtest network, with the tip at least 10 blocks above it.
-  skip CHAIN offline at /signing_key_event/commitments/stellar: Not read: this run is offline. Confirming it needs reading the transaction 860d4085c0af0b5f8cadff2bb0647cf75bbd16901817684dc4e180c200c70681 from a source of the pinned Stellar testnet network, which must be in ledger 1000255.
+  skip CHAIN offline at /signing_key_event/commitments/stellar: Not read: this run is offline. Confirming it needs reading the transaction 24ac5448c4acfdf98fde18c6c66a24e692219066161774f881034e309e3f5acd from a source of the pinned Stellar testnet network, which must be in ledger 1000255.
   skip CHAIN offline at /signing_key_event: Not read: this run is offline. Confirming it needs reading each commitment entry under /signing_key_event, and its genesis.bitcoin when it carries one, from the chains.
   skip SOURCES offline at /witnesses/entropy_bitcoin: Not read: this run is offline. Confirming it needs reading the block 4688b3b0f3274af83aeb59fe154f7eeda0091fd9d746dca9bd3f05863d50f16d from a source of the pinned Bitcoin regtest network.
   skip SOURCES offline at /witnesses/entropy_nist: Not read: this run is offline. Confirming it needs reading the pulse at chainIndex 2 and pulseIndex 1200018 from NIST's Randomness Beacon.
@@ -1129,8 +1129,13 @@ Rows:         75 (64 pass, 0 fail, 9 skip, 0 warn, 2 info)
   skip EXPECTED_HASH expected_hash_not_checked: No expected hash was given, so the claims' hash was not compared with one.
 ```
 
-It exits `6`, the code of `supplied-keyring`. An online run of a production
-proof does what each skip row above says it needs: it reads the keyring
+It exits `6`, the code of `supplied-keyring`. Its submitted-after edge is
+drawn even offline: the item's drand witness carries a round of drand's
+`testnet` chain, whose BLS signature DERIVE verifies against that chain's
+pinned public key (SPEC.md section 6.5), so the round's time, genesis time
+plus (round - 1) x period, is an edge no read is needed for, of the basis
+`drand_round_signed`. No drand relay is read, offline or online. An online
+run of a production proof does what each skip row above says it needs: it reads the keyring
 from www.truestamp.com, so the trust root is `current_keyring` and the
 attribution `truestamp`; it reads each commitment from its chain and each
 witness from its source, so both edges of the window are established, each
@@ -1252,15 +1257,15 @@ cat proof.json | truestamp inspect
 
 # The item code, computed from the recomputed item_hash
 truestamp inspect proof.json --json | jq -r .item_code
-# WX495M26THGQBJ68
+# 1TQ3A92M2RM14M4G
 
 # The item_hash, as carried and as recomputed
 truestamp inspect proof.json --json | jq '.recomputed[] | select(.construction == "item_hash")'
 # {
 #   "construction": "item_hash",
 #   "part": "/subject/item_hash",
-#   "carried": "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c",
-#   "value": "e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c"
+#   "carried": "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d",
+#   "value": "0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d"
 # }
 ```
 
@@ -1273,17 +1278,17 @@ truestamp inspect proof.json | head -14
 ```text
   Proof
 
-  Source                   proof.json (16412 octets)
+  Source                   proof.json (17726 octets)
   Format                   truestamp-proof, version 1
   Type                     item
   Environment marker       test
-  Constructions            full, digest c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49
+  Constructions            full, digest cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377
 
   Signature
   ──────────────────────────────────────────
   Alg                      truestamp-ed25519-sha256-jcs
   Public key               IVL40Zt5HSRFMkLhXy6rbLfP-ntqXtMAl5YOBpiB2xI
-  Value                    KeN18PcVrGiSwLNNBP4e2xg8NCLUR9spnN2LODRJWNcu_P1diXIyl7VZMkTmJkOg7kkWZdZN7M2dur14S8a-BA
+  Value                    WuGTUpm7hPX0wj5M76xP6PeZGBinIitY07gv9NmVohN7_YdB5zbbeiRJaB2wlypcKuNqBlTZxHRcd_Af9r64Dw
 
 ```
 
@@ -2012,8 +2017,8 @@ jq -r .proof.subject.record.id proof.json | truestamp convert id
 truestamp convert id 01a0db66c2e078a4b8cc12b11bc97493 --type uuid7
 # "01a0db66c2e078a4b8cc12b11bc97493" is 32 hex characters, which is no id: convert id takes a UUIDv7 (e.g. 019d6a32-13e6-72b0-97e5-3779231ea97b)
 
-truestamp convert id WX495M26THGQBJ68
-# WX495M26THGQBJ68 is an item code: an item code carries no time
+truestamp convert id 1TQ3A92M2RM14M4G
+# 1TQ3A92M2RM14M4G is an item code: an item code carries no time
 ```
 
 ---
@@ -2184,7 +2189,7 @@ truestamp items list
 #   ID                                      CODE                STATE          NAME
 #   01a0db6d-2b80-7928-9225-f8760ae1a795    HN56SH5HC26EZ9R4    ✓ committed    the first item of the second chain
 #   01a0db69-0cd0-73d0-9535-27f94d79d287    RM3XZA6CN92D7N4H    ✓ committed    an item submitted after the rotation
-#   01a0db66-c2e0-78a4-b8cc-12b11bc97493    WX495M26THGQBJ68    ✓ committed    Q3 report "final", saved as C:\reports\q3.pdf
+#   01a0db66-c2e0-78a4-b8cc-12b11bc97493    1TQ3A92M2RM14M4G    ✓ committed    Q3 report "final", saved as C:\reports\q3.pdf
 
 # Filter on commitment state: only the ones in a block, or only the ones
 # still waiting for one. Every item on this team is already committed, so
@@ -2206,7 +2211,7 @@ truestamp items list --limit 2 --after "$(truestamp items list --limit 2 --json 
 #   Items (1)
 #
 #   ID                                      CODE                STATE          NAME
-#   01a0db66-c2e0-78a4-b8cc-12b11bc97493    WX495M26THGQBJ68    ✓ committed    Q3 report "final", saved as C:\reports\q3.pdf
+#   01a0db66-c2e0-78a4-b8cc-12b11bc97493    1TQ3A92M2RM14M4G    ✓ committed    Q3 report "final", saved as C:\reports\q3.pdf
 truestamp items list --limit 100
 
 # ...or follow cursors until a cap you choose. There is no unbounded walk:
@@ -2216,7 +2221,7 @@ truestamp items list --limit 100
 truestamp items list --max 200 --json | jq -r '.items[].item_code'
 # HN56SH5HC26EZ9R4
 # RM3XZA6CN92D7N4H
-# WX495M26THGQBJ68
+# 1TQ3A92M2RM14M4G
 
 # --count adds the server's total to the heading (and "total" to --json)
 truestamp items list --limit 2 --count | head -1
@@ -2230,25 +2235,25 @@ truestamp items list --oldest-first --before <cursor>
 # One item, by its item code, including whether it is in a block yet and,
 # once it is, whether that block is committed to a public chain (until it
 # is, the State row says the proof follows once it is)
-truestamp items get WX495M26THGQBJ68
+truestamp items get 1TQ3A92M2RM14M4G
 #   Item
 #
 #            ID  01a0db66-c2e0-78a4-b8cc-12b11bc97493
-#         State  committed  (in a block committed to a public chain; 'truestamp proofs get WX495M26THGQBJ68' fetches its proof)
+#         State  committed  (in a block committed to a public chain; 'truestamp proofs get 1TQ3A92M2RM14M4G' fetches its proof)
 #    Visibility  private
 #          Name  Q3 report "final", saved as C:\reports\q3.pdf
 #   Claims hash  bd4341f1a42c9b0c085b7ae89df18bdab66eeb77284c1e53077e4ae45320f4f3
-#     Item hash  e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c
-#     Item code  WX495M26THGQBJ68
+#     Item hash  0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d
+#     Item code  1TQ3A92M2RM14M4G
 #          Team  01a0db60-0000-7000-8000-000000000001
 #     Submitted  2026-09-26T01:49:00Z  (32d ago)
-#       Details  https://www.truestamp.com/items/WX495M26THGQBJ68
+#       Details  https://www.truestamp.com/items/1TQ3A92M2RM14M4G
 
 # A Tags row appears after Name when the item carries any.
 
 # The same item by its UUIDv7 id or its item_hash
 truestamp items get 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --json
-truestamp items get e74892d046d46175c8dbdecbbbc705a36816df58e65a2ee1861c100c16eb5f8c
+truestamp items get 0eae35245416281250975cd13364dea97dd527ce703cf283eb80f07056f7896d
 ```
 
 The item card closes with a Details URL at `/items/<CODE>`, by the item's
@@ -2274,12 +2279,12 @@ a hash with one read, and changes the item by its UUIDv7 id. Substitute one of y
 one below: these three lines change stored state.
 
 ```sh
-truestamp items update WX495M26THGQBJ68 --visibility public
-truestamp items update WX495M26THGQBJ68 --tags q3,contracts
+truestamp items update 1TQ3A92M2RM14M4G --visibility public
+truestamp items update 1TQ3A92M2RM14M4G --tags q3,contracts
 
 # Move it to another team. --to-team, not the root --team: that one says
 # which tenant scopes the request.
-truestamp items update WX495M26THGQBJ68 --to-team 01a0db60-0000-7000-8000-000000000002
+truestamp items update 1TQ3A92M2RM14M4G --to-team 01a0db60-0000-7000-8000-000000000002
 ```
 
 Each prints the item card as it now stands. With none of the three flags it
@@ -2289,7 +2294,7 @@ A server-reported state is a claim. The authoritative answer is a proof
 you check yourself, again with your own item in place of this one:
 
 ```sh
-truestamp proofs get WX495M26THGQBJ68 | truestamp verify
+truestamp proofs get 1TQ3A92M2RM14M4G | truestamp verify
 ```
 
 ## `truestamp blocks`
