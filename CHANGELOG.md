@@ -12,6 +12,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`verify` checks drand entropy.** The proof specification now names
+  drand as a fourth entropy source, with the proof type `entropy_drand`,
+  and the CLI checks it by the signature method of SPEC.md section 6.5:
+  DERIVE verifies each drand round's BLS12-381 signature against the
+  public key of the chain the run pins (quicknet for `prod`, `dev` and
+  `staging`, quicknet-t for `test`), with drand's own Go library
+  (`github.com/drand/kyber` and `github.com/drand/kyber-bls12381`, pure
+  Go), and refuses every non-canonical encoding, the identity, x at or
+  above p and a point outside G1 itself before the pairing. A round that
+  verifies gives its round time, computed from the pinned chain, as a
+  candidate for the submitted-after edge, basis `drand_round_signed`,
+  offline too. No drand relay is read, and no option selects one. The
+  chain pins are compiled in from `spec/drand-chains.json` and pass the
+  load checks of section 6.5, their chain hashes recomputed, at every
+  run's CONFIGURATION; a pin that failed one would be
+  `configuration_error`. A failing signature is the new reason code
+  `drand_signature_invalid`. The CLI passes all 540 conformance cases of
+  the synced specification under the signature method, comparing each
+  case's `expected`, never its `expected_read`.
+
 ### Fixed
 
 - **The console's Connection pane counts pushes by kind.** It counted

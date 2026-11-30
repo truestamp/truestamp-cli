@@ -30,16 +30,18 @@ Every object is closed (SPEC.md section 2.3): it has exactly the members SPEC.md
 
 ## Types and layouts
 
-A proof's `type` is one of the six names of the schema's closed registry, `item`, `entropy_nist`, `entropy_stellar`, `entropy_bitcoin`, `block` and `beacon` (SPEC.md section 3.2), compared exactly. A type is its name: it has no number, and nothing maps it to one. It is the only member that selects what runs, and only once SHAPE has checked it (SPEC.md section 10.6, rule 3). Every other member that varies, an entropy object's `source`, a key event's `type` or the chain a commitment entry is keyed by, chooses only among the alternatives the schema lists for its position, and the alternative chosen is checked in full. The filename is never consulted.
+A proof's `type` is one of the seven names of the schema's closed registry, `item`, `entropy_nist`, `entropy_stellar`, `entropy_bitcoin`, `entropy_drand`, `block` and `beacon` (SPEC.md section 3.2), compared exactly. A type is its name: it has no number, and nothing maps it to one. It is the only member that selects what runs, and only once SHAPE has checked it (SPEC.md section 10.6, rule 3). Every other member that varies, an entropy object's `source`, a key event's `type` or the chain a commitment entry is keyed by, chooses only among the alternatives the schema lists for its position, and the alternative chosen is checked in full. The filename is never consulted.
 
 The layouts (SPEC.md section 3.6):
 
 | Type | Beside the common members |
 | ---- | ------------------------- |
 | `item` | `subject`: `claims` (SUBMITTED, never checked as true), `record` (`claims_hash`, `id`, `witness_hashes`), `item_hash` = H(0x11, record), and `inclusion_proof` from the recomputed `item_hash` to `/block/record/merkle_root`; `witnesses`: exactly the names of `witness_hashes`, `block` always, each `entropy_X` when that source had a current observation |
-| `entropy_nist`, `entropy_stellar`, `entropy_bitcoin` | `subject`: `entropy` (the ENTROPY_OBJECT, its `source` matching the type), `record` (`entropy_hash`, `id`), `observation_hash` = H(0x21, record), and `inclusion_proof` |
+| `entropy_nist`, `entropy_stellar`, `entropy_bitcoin`, `entropy_drand` | `subject`: `entropy` (the ENTROPY_OBJECT, its `source` matching the type), `record` (`entropy_hash`, `id`), `observation_hash` = H(0x21, record), and `inclusion_proof` |
 | `block` | nothing: the subject is `block.record`, and only the submitted-before edge applies |
 | `beacon` | `observations`: for each source with a leaf in the block, the leaf with the latest source time; an empty object leaves the submitted-after edge absent |
+
+A drand entropy object, `{network, payload: {round, signature}, source: "drand"}` (SPEC.md section 3.5), is one round of the drand chain the verifier pins for its `network`: `round` from 1, and `signature` the 96 lowercase hex digits (DRANDSIG) of a compressed G1 point on BLS12-381. The chain's hash, public key, genesis time and period are pins from `spec/drand-chains.json`, never members, so a proof cannot name its own chain, and the object carries no time. DERIVE checks the signature against the pinned key, wherever the object sits and whatever its `network` says (SPEC.md section 10.2, step 9 (f), `internal/verifier/drand`), and a round that verifies gives the round time, genesis time + (round - 1) x period, as a candidate for the submitted-after edge.
 
 Block and beacon proofs of one block carry the same `block`, `commitments` and `signing_key_event`, and differ in `type` (and a beacon's `observations`), which the signature covers, so relabelling one as the other breaks the signature.
 

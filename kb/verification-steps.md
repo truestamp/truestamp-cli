@@ -18,16 +18,16 @@ SPDX-License-Identifier: Apache-2.0
 | 6 | SIGNATURE | `gate.go`, `internal/verifier/ed25519` | V under K over `proof_hash`, by the strict rule of SPEC.md section 6.2 |
 | 7 | SHAPE | `shape.go`, `schema.go` | `format`, `version`, the schema `spec/schema.json`, the checks the schema cannot make, and `constructions` |
 | 8 | POLICY | `policy.go` | every `network` against the pins |
-| 9 | DERIVE | `derive*.go`, `internal/verifier/bitcoin` | every recomputation and every link, offline: the records' hashes, the inclusion walks, the Bitcoin evidence and the key events (SPEC.md section 10.3) |
+| 9 | DERIVE | `derive*.go`, `internal/verifier/bitcoin`, `internal/verifier/drand` | every recomputation and every link, offline: the records' hashes, the inclusion walks, the Bitcoin evidence and the key events (SPEC.md section 10.3), and each drand signature by the signature method of SPEC.md section 6.5 (`derive_drand.go`) |
 | 10 | CHAIN | `chain*.go` | each commitment entry and `genesis.bitcoin`, read from its chain, then KEY_EVENT_COMMITMENT |
-| 11 | SOURCES | `entropy.go` | each entropy object, read from its source |
+| 11 | SOURCES | `entropy.go` | each entropy object but a drand one, read from its source |
 | 12 | WINDOW | `window.go` | the submission window of SPEC.md section 11 |
 | 13 | EXPECTED_HASH | `expected_hash.go` | `--expected-hash` against `claims.hash`, when given |
 | 14 | VERDICT | `verdict.go` | the label, attribution and window; adds no row |
 
 **The gate.** A failure at steps 0 to 3 is a bare rejection: `{code, message, sub_reason}`, with `sub_reason` only for `malformed_json` and `invalid_envelope`, and no report and no verdict (`rejection.go`). A failure at steps 4 to 6 ends the run: the label is `failed`, the attribution `none`, and each later step up to EXPECTED_HASH reports one row, `skip prior_failure`, part null. So nothing in the proof but its `environment` is interpreted until the key is bound and the signature verified. No option skips the signature.
 
-**The external gate.** The gate is decided once, when DERIVE ends: CHAIN and SOURCES read only when the run is online and no row so far is `fail` (`external.go`); otherwise each of their rows is `skip prior_failure` or `skip offline`. Offline, every check that needs a read is a skip, never a failure, so an offline run is never `verified`. A source that gives no usable answer serves its rows as `skip source_unreachable`; one that answers and contradicts the proof fails its row. Several sources for one network are combined under the policy `first`, `at_least N` or `all` (SPEC.md section 10.4, `source_outcomes.go`).
+**The external gate.** The gate is decided once, when DERIVE ends: CHAIN and SOURCES read only when the run is online and no row so far is `fail` (`external.go`); otherwise each of their rows is `skip prior_failure` or `skip offline`. Offline, every check that needs a read is a skip, never a failure, so an offline run is never `verified`; a drand signature needs no read, so its DERIVE row passes or fails offline too, and one that passes gives the submitted-after edge even offline (SPEC.md section 11.2). A source that gives no usable answer serves its rows as `skip source_unreachable`; one that answers and contradicts the proof fails its row. Several sources for one network are combined under the policy `first`, `at_least N` or `all` (SPEC.md section 10.4, `source_outcomes.go`).
 
 ## Rows and the report
 
