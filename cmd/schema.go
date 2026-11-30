@@ -493,7 +493,7 @@ func cliEnums() introspect.EnumValues {
 }
 
 // registerEnumCompletions wires the same registry into shell completion,
-// so `truestamp proofs get --type <TAB>` offers the six subject types
+// so `truestamp proofs get --type <TAB>` offers the seven subject types
 // instead of returning nothing. Sharing one registry with `schema get commands`
 // means completion and the machine-readable description cannot disagree
 // about what a flag accepts.

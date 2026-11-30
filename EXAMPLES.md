@@ -809,7 +809,7 @@ by its item code or its `item_hash`. `--type` is **optional**:
 Pass `--type` to skip that call. A block's id is verifiable as a block and
 as a beacon, which is refused rather than guessed.
 
-The six `--type` values are the six types of SPEC.md section 3.2, the
+The seven `--type` values are the seven types of SPEC.md section 3.2, the
 `type` the proof carries:
 
 | `--type` | The subject | `--to-file` writes |
@@ -818,6 +818,7 @@ The six `--type` values are the six types of SPEC.md section 3.2, the
 | `entropy_nist` | a NIST Randomness Beacon observation, by its UUIDv7 | `<uuidv7>.proof.json` |
 | `entropy_stellar` | a Stellar ledger observation, by its UUIDv7 | `<uuidv7>.proof.json` |
 | `entropy_bitcoin` | a Bitcoin block observation, by its UUIDv7 | `<uuidv7>.proof.json` |
+| `entropy_drand` | a drand round observation, by its UUIDv7 | `<uuidv7>.proof.json` |
 | `block` | a block, by its UUIDv7 | `<uuidv7>.proof.json` |
 | `beacon` | a block's beacon, by the block's UUIDv7 | `<uuidv7>.proof.json` |
 
@@ -939,6 +940,7 @@ truestamp proofs get 01a0db66-c2e0-78a4-b8cc-12b11bc97493 | truestamp verify --o
 truestamp proofs get --type entropy_stellar 01a0db66-6138-74af-aa5e-a51083f649fc > stellar.proof.json
 truestamp proofs get --type entropy_nist    01a0db65-ec08-72a4-b5c3-508641e22274 > nist.proof.json
 truestamp proofs get --type entropy_bitcoin 01a0db63-8e90-75fe-9c63-cd091cfb1cac > bitcoin.proof.json
+truestamp proofs get --type entropy_drand   01a0db69-0c1e-7a55-9d2b-3f1e5c6a7b80 > drand.proof.json
 ```
 
 **Failing fast.** The id is checked before the network call. `--type item`
@@ -961,7 +963,7 @@ truestamp proofs get 1TQ3A92M2RM14M4H
 # "1TQ3A92M2RM14M4H" has the shape of an item code but is not one: a symbol is mistyped or two are exchanged
 
 truestamp proofs get --type entropy-nist 01a0db65-ec08-72a4-b5c3-508641e22274
-# --type must be one of item | entropy_nist | entropy_stellar | entropy_bitcoin | block | beacon, got "entropy-nist"
+# --type must be one of item | entropy_nist | entropy_stellar | entropy_bitcoin | entropy_drand | block | beacon, got "entropy-nist"
 
 truestamp proofs get --type block -o x.json --to-file 01a0db68-2270-796b-a428-e3946340a287
 # --out and --to-file are mutually exclusive: --out names a path, --to-file picks the conventional name
@@ -972,7 +974,7 @@ A UUIDv7 that the server cannot resolve is reported with both ways out:
 ```sh
 truestamp proofs get 019d6a32-13e6-72b0-97e5-3779231ea97b
 # 019d6a32-13e6-72b0-97e5-3779231ea97b does not resolve to anything you can fetch a proof for; pass --type explicitly if you believe it should
-# (or pass --type explicitly: item | entropy_nist | entropy_stellar | entropy_bitcoin | block | beacon)
+# (or pass --type explicitly: item | entropy_nist | entropy_stellar | entropy_bitcoin | entropy_drand | block | beacon)
 ```
 
 A proof exists only once the subject's block is committed to a public
@@ -1459,8 +1461,8 @@ commands use:
 - **Monitor** with toggleable subscriptions to live event streams (blocks
   and their healing, beacons, commitments of entropy observations and your
   team's items into blocks and of blocks into epochs on Stellar and
-  Bitcoin, NIST/Stellar/Bitcoin entropy observations, item events for your
-  team) plus a scrollable, reversible event waterfall. Newest at top by
+  Bitcoin, NIST/Stellar/Bitcoin/drand entropy observations, item events
+  for your team) plus a scrollable, reversible event waterfall. Newest at top by
   default.
 - **New Item**, a two-mode form (submission mode, name, description,
   plus hash type and hash in external-hash mode, hidden in
@@ -1571,8 +1573,8 @@ flowing immediately. The catalog is the server's: `blocks`,
 `blocks.healing`, `beacons`, `commitments.subjects` (every entropy
 observation's commitment into its block and your team's items'),
 `commitments.blocks` (blocks into epochs on Stellar and Bitcoin),
-`entropy.nist`, `entropy.stellar` and `entropy.bitcoin`, and `items.team`
-when a team is in scope. The header shows the numbered pane tabs on the
+`entropy.nist`, `entropy.stellar`, `entropy.bitcoin` and `entropy.drand`,
+and `items.team` when a team is in scope. The header shows the numbered pane tabs on the
 left and, on the right, the active team label, a liveness status pill
 (`connecting…`, `connected`, `reconnecting in Ns (attempt N)`,
 `disconnected`, or a classified error) and the server-time clock. The
@@ -2399,10 +2401,10 @@ JSON:API at `/api/json/entropy_observations`. An **entropy observation**
 is a public random value captured from an independent source together
 with the moment it was captured: a NIST Randomness Beacon pulse
 (`entropy_nist`), a Stellar ledger close (`entropy_stellar`), a Bitcoin
-block (`entropy_bitcoin`). Every item commits to the newest observation
-per source at submission, which opens the **submitted-after** edge of its
-submission window: the item cannot have been submitted before a value
-that did not yet exist.
+block (`entropy_bitcoin`), a drand round (`entropy_drand`). Every item
+commits to the newest observation per source at submission, which opens
+the **submitted-after** edge of its submission window: the item cannot
+have been submitted before a value that did not yet exist.
 
 The same observations are published on the web at `<base-url>/entropy`.
 The `--source` vocabulary is the wire names, identical to the
@@ -2431,6 +2433,7 @@ truestamp entropy latest
 
 # Newest from one source: what a newly submitted item would commit to for it
 truestamp entropy latest --source entropy_nist
+truestamp entropy latest --source entropy_drand
 truestamp entropy latest --source entropy_bitcoin --json | jq -r .entropy_hash
 # c5e73cea68aaf7999c859639b8b7816f356be9b40d0ff8304b9001377ae040ca
 
@@ -2457,14 +2460,15 @@ truestamp entropy get 01a0db66-6138-74af-aa5e-a51083f649fc
 truestamp entropy get 1d2d1432a7ee7221ec781b943d017779b83930b6478f7e58b567e08587fe1482 --json
 ```
 
-The card shows the observation's identity, its source and, for Stellar and
-Bitcoin, its network, its state (`created` until a block commits it, then
+The card shows the observation's identity, its source and, for Stellar,
+Bitcoin and drand, its network, its state (`created` until a block commits it, then
 `committed`, with the block's id as a `Block` row), the `Entropy Hash`,
 when the source published the value and when Truestamp captured it, then
 the source's own record under the source's own field names: a Stellar
 ledger's `closed_at`, `hash` and `sequence`; a NIST pulse as
 `pulse.chainIndex`, `pulse.outputValue`, `pulse.pulseIndex` and so on; a
-Bitcoin block's fields likewise. Nothing is renamed, and the list prints
+Bitcoin block's fields likewise; a drand round's `round` and the hex of its
+`signature`. Nothing is renamed, and the list prints
 every hash whole, as the card and `--json` do.
 
 The entropy hash is the value an item's record commits to under
@@ -2493,9 +2497,9 @@ Online, the run reads the observation from its source (Horizon for a
 Stellar ledger) and compares it with what the proof carries, which is what
 gives the observation its submitted-after edge.
 
-`--source` outside the three wire names is refused before any request
-(`--source must be one of entropy_nist | entropy_stellar | entropy_bitcoin,
-got "nist"`), a malformed id is refused locally, and a well-formed unknown
+`--source` outside the four wire names is refused before any request
+(`--source must be one of entropy_nist | entropy_stellar | entropy_bitcoin |
+entropy_drand, got "nist"`), a malformed id is refused locally, and a well-formed unknown
 one is a server answer: `entropy observation not found`, exit `1`. All
 three subcommands carry `--json` and `--silent` / `-s`.
 

@@ -371,7 +371,7 @@ func TestCLI_ProofsGet_InvalidType(t *testing.T) {
 	if exit == 0 || !strings.Contains(stderr, "--type must be one of") {
 		t.Fatalf("exit=%d stderr=%q", exit, stderr)
 	}
-	for _, want := range []string{"entropy_nist", "entropy_stellar", "entropy_bitcoin", "beacon"} {
+	for _, want := range []string{"entropy_nist", "entropy_stellar", "entropy_bitcoin", "entropy_drand", "beacon"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("want %q listed in error message, got %q", want, stderr)
 		}

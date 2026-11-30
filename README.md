@@ -250,7 +250,7 @@ truestamp proofs get --type block  019db7cd-efc0-7196-b763-682a84d71919
 truestamp proofs get --type beacon 019db7cd-efc0-7196-b763-682a84d71919
 ```
 
-Valid `--type` values are exactly `item | entropy_nist | entropy_stellar | entropy_bitcoin | block | beacon`. There is no `auto` and no bare `entropy`, and the hyphenated spellings (`entropy-nist`) are rejected: flag values use underscores. `--to-file` names an item's proof `<CODE>.proof.json`, by its item code, and every other subject's `<id>.proof.json`, as the app names its downloads. A block's proof and its beacon's proof share one id, so they share that name, and the later write replaces the earlier: pass `-o` to keep both. The `type` inside the file is authoritative; the filename never is.
+Valid `--type` values are exactly `item | entropy_nist | entropy_stellar | entropy_bitcoin | entropy_drand | block | beacon`. There is no `auto` and no bare `entropy`, and the hyphenated spellings (`entropy-nist`) are rejected: flag values use underscores. `--to-file` names an item's proof `<CODE>.proof.json`, by its item code, and every other subject's `<id>.proof.json`, as the app names its downloads. A block's proof and its beacon's proof share one id, so they share that name, and the later write replaces the earlier: pass `-o` to keep both. The `type` inside the file is authoritative; the filename never is.
 
 The id is checked before any network call. Nothing is trimmed: a UUIDv7 or an `item_hash` is read in either case, and an item code as SPEC.md section 3.9 lets it be typed (any case, `I` and `L` read as `1` and `O` as `0`, and one space, hyphen or underscore allowed between its groups of four) and is sent in its one spelling; a UUID's 32-hex, braced and `urn:` forms are refused. `--type item` takes a UUIDv7, an item code or an `item_hash`, and every other type a UUIDv7; a 64-hex value with no `--type` is refused with a hint to pass `--type item`.
 
@@ -319,7 +319,7 @@ Truestamp resources:
   truestamp proofs get <id-code-or-hash>     Fetch a proof to stdout (-o <path> or --to-file to write it)
   truestamp blocks list|get|latest|genesis    Read-only: the block chain (latest = head block)
   truestamp beacons list|get|latest     Read-only: public randomness over finalized blocks
-  truestamp entropy list|get|latest     Read-only: public entropy observations (NIST, Stellar, Bitcoin)
+  truestamp entropy list|get|latest     Read-only: public entropy observations (NIST, Stellar, Bitcoin, drand)
   truestamp keys list|get|current       Read-only: the published signing keyring (no credential needed)
   truestamp teams list|get|current|create|use  List, create, and switch teams
 

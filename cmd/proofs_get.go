@@ -20,7 +20,7 @@ import (
 )
 
 // Subject-type flag values for `truestamp proofs get --type`. These map 1:1
-// to the `type` of the server's raw proof route, the six type names of
+// to the `type` of the server's raw proof route, the seven type names of
 // SPEC.md section 3.2 (Members of `proof`). There is no "auto" and no bare
 // "entropy". Callers that don't pass --type get a default: an item code
 // names an item, with no round trip, and a UUIDv7 id is resolved against
@@ -30,6 +30,7 @@ const (
 	proofTypeEntropyNIST    = "entropy_nist"
 	proofTypeEntropyStellar = "entropy_stellar"
 	proofTypeEntropyBitcoin = "entropy_bitcoin"
+	proofTypeEntropyDrand   = "entropy_drand"
 	proofTypeBlock          = "block"
 	proofTypeBeacon         = "beacon"
 )
@@ -41,6 +42,7 @@ var proofTypeValues = []string{
 	proofTypeEntropyNIST,
 	proofTypeEntropyStellar,
 	proofTypeEntropyBitcoin,
+	proofTypeEntropyDrand,
 	proofTypeBlock,
 	proofTypeBeacon,
 }
@@ -274,7 +276,7 @@ output file).`,
 	},
 }
 
-// validProofType reports whether v is one of the six canonical --type
+// validProofType reports whether v is one of the seven canonical --type
 // values.
 func validProofType(v string) bool {
 	return slices.Contains(proofTypeValues, v)

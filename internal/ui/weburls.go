@@ -22,7 +22,7 @@ import (
 //     SubjectDetailURL's beacon row).
 //
 //   - Verify URL, the typed sub-path `/verify/<type>/<ref>` route,
-//     available for all six subject types: an item's is keyed by its
+//     available for all seven subject types: an item's is keyed by its
 //     item code (/verify/item/<CODE>, the page's canonical URL), every
 //     other subject's by its id.
 //
@@ -39,8 +39,8 @@ func publicWebBase(apiURL string) string {
 	return base
 }
 
-// subjectDetailPath maps each of the six canonical wire-type values to
-// the server's detail-page root. Id-keyed for all six. Beacon shares
+// subjectDetailPath maps each of the seven canonical wire-type values to
+// the server's detail-page root. Id-keyed for all seven. Beacon shares
 // the block's detail page because a beacon proof commits to the same
 // block a plain block proof does, pointing `--type beacon` downloads
 // at `/blocks/<id>` is accurate and uses an id we have on hand (the
@@ -52,12 +52,13 @@ var subjectDetailPath = map[string]string{
 	"entropy_nist":    "/entropy/",
 	"entropy_stellar": "/entropy/",
 	"entropy_bitcoin": "/entropy/",
+	"entropy_drand":   "/entropy/",
 	"block":           "/blocks/",
 	"beacon":          "/blocks/",
 }
 
 // SubjectDetailURL returns the subject detail page URL for a download
-// or items create card. `typeName` must be one of the six canonical wire
+// or items create card. `typeName` must be one of the seven canonical wire
 // values; `ref` is an item's item code (SPEC.md section 3.9 (The item
 // code)), from the API or computed from its recomputed item_hash, and
 // every other subject's UUIDv7. Returns "" for an unknown type, an empty
@@ -79,7 +80,7 @@ func SubjectDetailURL(apiURL, typeName, ref string) string {
 // SubjectVerifyURL returns the typed sub-path verify URL
 // (`{host}/verify/<type>/<ref>`), `ref` as SubjectDetailURL takes it: an
 // item's item code in its one spelling, and every other subject's id.
-// Accepts any of the six canonical types; server-side also accepts bare
+// Accepts any of the seven canonical types; server-side also accepts bare
 // `entropy` as a convenience form but this CLI sticks to strict subtypes
 // end-to-end. Returns "" for an empty type or apiURL, and for an item ref
 // that is not an item code in its one spelling.
