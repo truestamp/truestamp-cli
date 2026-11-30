@@ -410,6 +410,7 @@ func TestShape_ChecksOneAndTwoComeFirst(t *testing.T) {
 // the pass row with no values (no mode named).
 func TestShape_TheRunAndItsRows(t *testing.T) {
 	proofs := positiveProofs(t)
+	current := currentText(t)
 	for _, name := range sortedProofs(proofs) {
 		proof := proofs[name]
 		run := shapeRun(t, proof)
@@ -421,7 +422,7 @@ func TestShape_TheRunAndItsRows(t *testing.T) {
 		id := valueAt(proof, Pointer{Name(holder), Name("record"), Name("id")})
 		row := run.Rows[len(run.Rows)-1]
 		values := string(encode(t, row.Values))
-		wantValues := `{"constructions":"full","constructions_digest":"` + specdata.Accepted()[0] + `"}`
+		wantValues := `{"constructions":"full","constructions_digest":"` + current + `"}`
 		if run.Ended || run.Type != typ || run.SubjectID != id || row.Step != "SHAPE" || row.Status != StatusPass ||
 			row.Part != nil || row.Code != "" || values != wantValues || !strings.Contains(row.Message, ", "+typ+",") {
 			t.Errorf("%s: type %q, subject id %q, ended %v, row %+v", name, run.Type, run.SubjectID, run.Ended, row)

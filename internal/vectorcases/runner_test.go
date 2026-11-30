@@ -744,7 +744,7 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // failing row exactly when its expected rows do, and any other run takes
 // neither; a run that reaches DERIVE decides the external gate gateOf
 // gives (open in the 85 online cases that fail no row before CHAIN), and
-// every case whose gate does not open, the 386 offline reports and four
+// every case whose gate does not open, the 402 offline reports and four
 // online ones (gates-online-policy, gates-online-derive and the two
 // key_binding-unavailable-* cases), matches in full, every row, CHAIN's,
 // SOURCES' and WINDOW's under the closed gate and EXPECTED_HASH's
@@ -869,8 +869,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 540 {
-		t.Fatalf("cases.json holds %d cases, want 540", len(cases))
+	if len(cases) != 556 {
+		t.Fatalf("cases.json holds %d cases, want 556", len(cases))
 	}
 	tally := map[string]int{}
 	names := map[string]bool{}
@@ -990,14 +990,14 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"report, SHAPE fails":                  71,
 		"report, POLICY fails":                 19,
 		"report, DERIVE fails":                 191,
-		"report, passes through DERIVE":        75,
+		"report, passes through DERIVE":        91,
 		"online report, passes through DERIVE": 85,
 		"online report, POLICY fails":          1,
 		"online report, DERIVE fails":          1,
 		"online report, the gate fails":        2,
 		"bare rejection, its members":          65,
 		"report, the case gives its code":      1,
-		"matched in full":                      386,
+		"matched in full":                      402,
 		"online matched in full":               89,
 		"online the external gate opens":       85,
 		"online edges: none, label failed":     29,
@@ -1196,24 +1196,35 @@ func TestCases_FamiliesCutAtShape(t *testing.T) {
 	}
 }
 
-// The 41 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
+// The 57 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
 // passes it, and its SHAPE row's values name its constructions mode, full
 // with the digest of its text, reference, or none, as its proof carries
-// it: 12 sameness-format-* and the five other spellings in full mode, 12
-// sameness-reference-* in reference mode and 12 sameness-none-* with none.
-// Every one of them passes SHAPE and POLICY whole, so its rows through
-// POLICY are those of TestCases_ThroughEveryStep. Mutants killed: check 6
-// giving the full mode's values for a reference (each
-// sameness-reference-* row names full); the pass row with no values (each
-// row names no mode); d computed over encoding/json's Marshal of the text
-// rather than its JCS (every full-mode case fails construction_mismatch,
-// since Marshal escapes the text's < and >).
+// it: 12 sameness-format-*, the five other spellings and the eight
+// sameness-text_c0d70826-* in full mode, 12 sameness-reference-* and the
+// eight sameness-reference_c0d70826-* in reference mode and 12
+// sameness-none-* with none. The 16 *_c0d70826-* cases carry the genesis
+// text, the earlier text of SPEC.md section 7.3, in full (their SHAPE row
+// names its digest) or by reference. Every one of them passes SHAPE and
+// POLICY whole, so its rows through POLICY are those of
+// TestCases_ThroughEveryStep. Mutants killed: check 6 giving the full
+// mode's values for a reference (each sameness-reference-* row names
+// full); the pass row with no values (each row names no mode); d computed
+// over encoding/json's Marshal of the text rather than its JCS (every
+// full-mode case fails construction_mismatch, since Marshal escapes the
+// text's < and >); CONSTRUCTIONS_ACCEPTED holding the current text alone
+// (each *_c0d70826-* case fails construction_mismatch, the regression of
+// v0.20.0).
+// genesisText is d of the genesis text, the earlier text of SPEC.md
+// section 7.3, which the *_c0d70826-* sameness cases carry.
+const genesisText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
+
 func TestCases_SamenessCutAtShape(t *testing.T) {
 	cases, err := vectorcases.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	modes := map[string]int{}
+	var earlier int
 	for _, c := range cases {
 		if c.Family() != "sameness" {
 			continue
@@ -1239,14 +1250,19 @@ func TestCases_SamenessCutAtShape(t *testing.T) {
 		}
 		switch _, kind, _ := strings.Cut(c.ID, "-"); {
 		case strings.HasPrefix(kind, "reference-") && mode != "reference",
+			strings.HasPrefix(kind, "reference_c0d70826-") && (mode != "reference" || !strings.Contains(fmt.Sprint(proof["constructions"]), genesisText)),
 			strings.HasPrefix(kind, "none-") && mode != "none",
-			strings.HasPrefix(kind, "format-") && mode != "full":
-			t.Errorf("%s: mode %s", c.ID, mode)
+			strings.HasPrefix(kind, "format-") && mode != "full",
+			strings.HasPrefix(kind, "text_c0d70826-") && (mode != "full" || want["constructions_digest"] != genesisText):
+			t.Errorf("%s: mode %s, %v", c.ID, mode, want)
+		}
+		if strings.Contains(c.ID, "_c0d70826-") {
+			earlier++
 		}
 		modes[mode]++
 	}
-	if want := map[string]int{"full": 17, "reference": 12, "none": 12}; fmt.Sprint(modes) != fmt.Sprint(want) {
-		t.Fatalf("sameness modes %v, want %v", modes, want)
+	if want := map[string]int{"full": 25, "reference": 20, "none": 12}; fmt.Sprint(modes) != fmt.Sprint(want) || earlier != 16 {
+		t.Fatalf("sameness modes %v and %d cases carrying the genesis text, want %v and 16", modes, earlier, want)
 	}
 }
 

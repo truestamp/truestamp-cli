@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/truestamp/truestamp-cli/internal/specdata"
 	"github.com/truestamp/truestamp-cli/internal/strictjson"
 )
 
@@ -512,15 +511,16 @@ func TestConstructions_TheClassifierSortsEachPlantedShape(t *testing.T) {
 }
 
 // After SHAPE, POLICY gives the same rows whatever constructions holds: the
-// accepted text, a reference to it, a text no one accepted, a value of
-// another type, or nothing. Mutant killed: Policy giving no rows to a proof
-// without constructions.
+// current text, a reference to it, the genesis text, a reference to it, a
+// text no one accepted, a value of another type, or nothing. Mutant
+// killed: Policy giving no rows to a proof without constructions.
 func TestConstructions_PolicyIsTheSameWhateverTheMemberHolds(t *testing.T) {
 	item := positiveProofs(t)["item"]
 	shaped := shapeRun(t, item)
-	d := specdata.Accepted()[0]
+	d := currentText(t)
 	var first string
 	for i, value := range []any{item["constructions"], constructionsReferencePrefix + d + constructionsReferenceSuffix,
+		acceptedText(t, genesisText), constructionsReferencePrefix + genesisText + constructionsReferenceSuffix,
 		map[string]any{"x": "y"}, strictjson.Number(0), nil} {
 		run := *shaped
 		run.Rows = slices.Clone(shaped.Rows)
