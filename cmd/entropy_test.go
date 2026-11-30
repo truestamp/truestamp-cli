@@ -20,7 +20,25 @@ const (
 	testEntropyNISTID      = "01a07335-b8fe-7ef2-856c-c9b4eca99850"
 	testEntropyStellarHash = "4142459a2859a57a5e5d6540579b977215d6329110adc0a890fdce6f05054f2d"
 	testEntropyNISTHash    = "5c5bc094d727186afce57af677ca17738f7ae1339be408a58c9b4ed02661eb5e"
+	testEntropyDrandID     = "01a0db69-0c1e-7a55-9d2b-3f1e5c6a7b80"
+	testEntropyDrandHash   = "9a3f0c6e2b7d41e8a5c9f0b1d2e3a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5"
+	testEntropyDrandSig    = "8d1c3a5e7f9b2d4c6e8a0b1c3d5e7f9a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e1f3a5b7c9d1e3f5a7b9c0d2e4f6a8b0c"
 )
+
+// testDrandObservation is a drand observation as the server's JSON:API
+// serves it: source entropy_drand, a drand network (mainnet, the quicknet
+// chain), captured by http_poll, and the round's number and the hex of its
+// signature as its entropy, the payload DrandAdapter stores
+// (lib/truestamp/entropy/adapters/drand_adapter.ex of truestamp-v2).
+func testDrandObservation() string {
+	return `{"type":"entropy_observation","id":"` + testEntropyDrandID + `","attributes":{"source":"entropy_drand",
+	  "network":"mainnet","state":"committed","entropy_hash":"` + testEntropyDrandHash + `",
+	  "observation_hash":"0b5e2d7c4a9f1e3b6d8c0a2e4f6b8d0c2e4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e","capture_method":"http_poll",
+	  "source_published_at":"2026-09-05T20:29:06.000000Z","inserted_at":"2026-09-05T20:29:06.412907Z",
+	  "block_id":null,"entropy":{"round":24173453,"signature":"` + testEntropyDrandSig + `"}},
+	  "relationships":{"block":{"links":{},"meta":{}}},
+	  "links":{"self":"http://localhost/api/json/entropy_observations/` + testEntropyDrandID + `"},"meta":{}}`
+}
 
 // testObservation is an entropy observation as the server's JSON:API
 // serves it: a resource object whose attributes are exactly the public
@@ -100,6 +118,8 @@ func startEntropyServer(t *testing.T) *entropyServer {
 			return
 		case q.Get("filter[source]") == "entropy_stellar":
 			rows = []string{stellar}
+		case q.Get("filter[source]") == "entropy_drand":
+			rows = []string{testDrandObservation()}
 		case q.Get("page[after]") == "CURSOR1":
 			// Page two forward: it can go back.
 			_, _ = w.Write([]byte(`{"data":[` + nist + `],"links":{"prev":"http://` + r.Host +
@@ -179,6 +199,35 @@ func TestCLI_Entropy_Latest_Source(t *testing.T) {
 	}
 	if srv.query().Get("filter[source]") != "entropy_nist" {
 		t.Errorf("--source must become filter[source], asked %v", srv.query())
+	}
+}
+
+// TestCLI_Entropy_Latest_Drand: drand is a source the server serves, so
+// --source entropy_drand is sent as filter[source], and its card shows the
+// short name, the network, the round and its whole signature under the
+// server's own field names, and both links, the verify page typed
+// entropy_drand. Mutants killed: entropy_drand left out of
+// entropy.Sources (refused locally, no request); the drand detail path
+// dropped from ui.subjectDetailPath (no Details row).
+func TestCLI_Entropy_Latest_Drand(t *testing.T) {
+	srv := startEntropyServer(t)
+	stdout, stderr, exit := runCLI(t, "--base-url", srv.URL, "--api-key", "test-key",
+		"entropy", "latest", "--source", "entropy_drand")
+	if exit != 0 {
+		t.Fatalf("exit=%d stderr=%q", exit, stderr)
+	}
+	if srv.query().Get("filter[source]") != "entropy_drand" {
+		t.Errorf("--source entropy_drand must become filter[source], asked %v", srv.query())
+	}
+	for _, want := range []string{"Entropy Observation", testEntropyDrandID, "Source", "drand", "Network", "mainnet",
+		testEntropyDrandHash, "round", "24173453", "signature", testEntropyDrandSig,
+		"/entropy/" + testEntropyDrandID, "/verify/entropy_drand/" + testEntropyDrandID} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("card missing %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "entropy_drand ") || strings.Contains(stdout, "Source  entropy_drand") {
+		t.Errorf("the card names the source by its short name:\n%s", stdout)
 	}
 }
 

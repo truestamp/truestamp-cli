@@ -246,7 +246,8 @@ func burstKind(stream, kind string) string {
 }
 
 func entropySourceFromStream(stream string) string {
-	// streams: "entropy.nist", "entropy.stellar", "entropy.bitcoin"
+	// streams: "entropy.nist", "entropy.stellar", "entropy.bitcoin",
+	// "entropy.drand"
 	if rest, ok := strings.CutPrefix(stream, "entropy."); ok {
 		return rest
 	}

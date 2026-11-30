@@ -51,7 +51,7 @@ const ConstructionsParameter = "constructions"
 var ConstructionsModes = []string{ConstructionsFull, ConstructionsReference, ConstructionsNone}
 
 // FetchRawCtx reads the proof Truestamp serves of the subject id of
-// subjectType, one of the six registry names, in the constructions mode
+// subjectType, one of the seven registry names, in the constructions mode
 // constructions, from the raw proof route,
 //
 //	GET {apiURL}/proof/raw/{subjectType}/{id}?constructions={constructions}

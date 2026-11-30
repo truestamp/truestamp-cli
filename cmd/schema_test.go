@@ -138,7 +138,7 @@ func TestSchema_CommandsRoundTrip(t *testing.T) {
 // TestSchema_CommandsCarryFlagMetadata checks the document is actually
 // useful, not merely well-formed: a caller must be able to construct a
 // valid invocation from it without reading help text. verify has no
-// --type, and proofs get's carries its six values. Mutant killed: verify
+// --type, and proofs get's carries its seven values. Mutant killed: verify
 // registering --type again.
 func TestSchema_CommandsCarryFlagMetadata(t *testing.T) {
 	tree := schemaCommandTree(t)
@@ -160,8 +160,8 @@ func TestSchema_CommandsCarryFlagMetadata(t *testing.T) {
 		t.Fatal("proofs get missing from the tree")
 	}
 	for _, f := range proofsGet.Flags {
-		if f.Name == "type" && (len(f.Values) != 6 || !slices.Contains(f.Values, "entropy_nist")) {
-			t.Errorf("proofs get --type should carry its six closed values, got %v", f.Values)
+		if f.Name == "type" && (len(f.Values) != 7 || !slices.Contains(f.Values, "entropy_nist") || !slices.Contains(f.Values, "entropy_drand")) {
+			t.Errorf("proofs get --type should carry its seven closed values, got %v", f.Values)
 		}
 	}
 

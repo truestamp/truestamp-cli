@@ -53,8 +53,8 @@ sharing one event stream (`internal/console/app.go`, `pane` enum +
    `beacons`, `commitments.subjects` (every entropy observation's
    commitment into its block and the current team's items'),
    `commitments.blocks` (blocks into epochs on Stellar and Bitcoin),
-   `entropy.nist`, `entropy.stellar` and `entropy.bitcoin`, and
-   `items.team` when a team is in scope. Default focus is the waterfall, and the
+   `entropy.nist`, `entropy.stellar`, `entropy.bitcoin` and
+   `entropy.drand`, and `items.team` when a team is in scope. Default focus is the waterfall, and the
    default order is reverse-chronological (newest at top).
 
 2. **New Item** (key `2`): a `huh` form for registering a timestamped

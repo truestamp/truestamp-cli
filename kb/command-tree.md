@@ -260,7 +260,7 @@ legible: the group's `Short` begins with `Read-only:`.
 **A bare flag name in `cliEnums` is the same hazard as a bare key in
 `flagKeyMap`.** It applies the enum to every command carrying a flag by that
 name, so the shell offers values the others reject: `--type` is `convert id`'s
-`auto|uuid7` and `proofs get`'s six subject types, and `--from` is carried by
+`auto|uuid7` and `proofs get`'s seven subject types, and `--from` is carried by
 `encode`, `decode`, `convert time` and `convert keyid` with different values.
 Scope by `<command path>|<flag>` whenever more than one command carries the name;
 `TestSchema_NoUnscopedEnumForACollidingFlag` fails otherwise.
@@ -428,7 +428,8 @@ truestamp
 │   │
 │   ├── proofs                   "Get proofs"
 │   │   └── get <id|code|hash>   --type item|block|beacon|entropy_nist|entropy_stellar|
-│   │                                   entropy_bitcoin        (optional: a code is an
+│   │                                   entropy_bitcoin|entropy_drand
+│   │                                                          (optional: a code is an
 │   │                                                           item, a hash needs item,
 │   │                                                           a UUIDv7 is resolved
 │   │                                                           server-side)
@@ -447,8 +448,9 @@ truestamp
 │   │   ├── get <uuid|hash>      --hash-only --json --silent
 │   │   └── latest               --hash-only --json --silent
 │   │
-│   ├── entropy                  "Read-only: public entropy observations (NIST, Stellar, Bitcoin)"
-│   │   ├── list                 --source entropy_nist|entropy_stellar|entropy_bitcoin --limit --after --before
+│   ├── entropy                  "Read-only: public entropy observations (NIST, Stellar, Bitcoin, drand)"
+│   │   ├── list                 --source entropy_nist|entropy_stellar|entropy_bitcoin|entropy_drand
+│   │   │                        --limit --after --before
 │   │   │                        --oldest-first --max --count --json --silent
 │   │   ├── get <uuid|hash>      --json --silent
 │   │   └── latest               --source --json --silent
@@ -591,7 +593,7 @@ observations. Including either costs a larger answer, so `--commitments` is desi
 
 ### Entropy has its own group
 
-`proofs get --type entropy_nist|entropy_stellar|entropy_bitcoin` takes UUIDv7s that only the
+`proofs get --type entropy_nist|entropy_stellar|entropy_bitcoin|entropy_drand` takes UUIDv7s that only the
 `entropy` group surfaces. `entropy list|get|latest` is that discovery path: the seventh noun, shaped like `beacons`, over `GET /entropy_observations`. `--source` takes
 the wire names so one vocabulary serves both the filter and `proofs get --type`. `entropy get` by
 hash takes an observation's entropy hash, H(0x20, the entropy object), which is the value an item

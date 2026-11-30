@@ -23,15 +23,16 @@ import (
 // prints help.
 var entropyCmd = &cobra.Command{
 	Use:   "entropy",
-	Short: "Read-only: public entropy observations (NIST, Stellar, Bitcoin)",
+	Short: "Read-only: public entropy observations (NIST, Stellar, Bitcoin, drand)",
 	Long: `Read the entropy observations Truestamp witnesses.
 
 An entropy observation is a public random value captured from an
 independent source, together with the moment it was captured: a NIST
-Randomness Beacon pulse, a Stellar ledger close, a Bitcoin block. Every
-item commits to the newest observation per source at submission, which
-is what opens the submitted-after edge of its submission window: the item
-cannot have been submitted before a value that did not yet exist.
+Randomness Beacon pulse, a Stellar ledger close, a Bitcoin block, a drand
+round. Every item commits to the newest observation per source at
+submission, which is what opens the submitted-after edge of its submission
+window: the item cannot have been submitted before a value that did not yet
+exist.
 
 Each observation is also a proof subject in its own right, and this group
 is how you find one to ask for:
@@ -46,7 +47,7 @@ or set TRUESTAMP_API_KEY / --api-key for headless/CI use.`,
 var entropyListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "Show the most recent observations (newest first)",
-	Long: `List entropy observations, newest first, across all three sources or,
+	Long: `List entropy observations, newest first, across all four sources or,
 with --source, from one of them.
 
 Paging is by keyset cursor: --limit sets the page size, --after and
@@ -97,9 +98,9 @@ var entropyGetCmd = &cobra.Command{
 The two shapes are disjoint: a UUIDv7 has hyphens, and an entropy hash is
 exactly 64 lowercase hex characters, so which you passed is unambiguous.
 The hash is the value an item's record commits to under
-/proof/subject/record/witness_hashes/entropy_X (X is nist, stellar or
-bitcoin), so this is how a witness named in a proof is traced back to the
-observation it came from:
+/proof/subject/record/witness_hashes/entropy_X (X is nist, stellar,
+bitcoin or drand), so this is how a witness named in a proof is traced
+back to the observation it came from:
 
   truestamp entropy get $(jq -r .proof.subject.record.witness_hashes.entropy_stellar proof.json)
 

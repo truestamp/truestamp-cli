@@ -7,11 +7,11 @@
 //
 // An entropy observation is a witness: a public random value Truestamp
 // captured from an independent source (a NIST Randomness Beacon pulse, a
-// Stellar ledger close, a Bitcoin block) together with the moment it was
-// captured. Item submission commits the newest observation per source into
-// the item's metadata, which is what opens the submitted-after edge of the
-// submission window: the item cannot have been submitted before a value
-// that did not yet exist. Each observation is also a proof subject in its
+// Stellar ledger close, a Bitcoin block, a drand round) together with the
+// moment it was captured. Item submission commits the newest observation
+// per source into the item's metadata, which is what opens the
+// submitted-after edge of the submission window: the item cannot have been
+// submitted before a value that did not yet exist. Each observation is also a proof subject in its
 // own right (`proofs get --type entropy_*`), and this package is the
 // discovery path to the ids those proofs are asked for by.
 //
@@ -63,7 +63,7 @@ type Observation struct {
 // Sources is the closed set of entropy sources, in the order the CLI
 // lists them. They are the wire names, identical to the proof subject
 // types `proofs get --type` takes, so one vocabulary names both.
-var Sources = []string{"entropy_nist", "entropy_stellar", "entropy_bitcoin"}
+var Sources = []string{"entropy_nist", "entropy_stellar", "entropy_bitcoin", "entropy_drand"}
 
 // ValidateSource rejects a --source value outside Sources.
 func ValidateSource(s string) error {

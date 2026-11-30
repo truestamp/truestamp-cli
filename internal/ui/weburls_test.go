@@ -5,7 +5,7 @@ package ui
 
 import "testing"
 
-// TestSubjectDetailURL covers the six-way mapping from wire-type to
+// TestSubjectDetailURL covers the seven-way mapping from wire-type to
 // server detail-page path, and that every host renders URLs, localhost
 // and plain http included, as every *URL helper in this file does. An
 // item's page is named by its item code. Mutant killed: pageRef refusing
@@ -26,6 +26,7 @@ func TestSubjectDetailURL(t *testing.T) {
 		{"entropy_nist", prod, "entropy_nist", uuid, "https://www.truestamp.com/entropy/" + uuid},
 		{"entropy_stellar", prod, "entropy_stellar", uuid, "https://www.truestamp.com/entropy/" + uuid},
 		{"entropy_bitcoin", prod, "entropy_bitcoin", uuid, "https://www.truestamp.com/entropy/" + uuid},
+		{"entropy_drand", prod, "entropy_drand", uuid, "https://www.truestamp.com/entropy/" + uuid},
 		{"block", prod, "block", uuid, "https://www.truestamp.com/blocks/" + uuid},
 		// Beacon downloads have only the id, so the link routes to the
 		// underlying block's page, valid, the beacon proof commits to
@@ -57,7 +58,7 @@ func TestSubjectDetailURL(t *testing.T) {
 	}
 }
 
-// TestSubjectVerifyURL covers the verify-page URL for all six canonical
+// TestSubjectVerifyURL covers the verify-page URL for all seven canonical
 // types. Path pattern is uniform (`/verify/<type>/<ref>`) so the coverage
 // matrix is simpler than the detail map; an item's ref is its item code.
 // Mutant killed: pageRef refusing every item ref (the item rows are
@@ -75,6 +76,7 @@ func TestSubjectVerifyURL(t *testing.T) {
 		{"entropy_nist", uuid, "https://www.truestamp.com/verify/entropy_nist/" + uuid},
 		{"entropy_stellar", uuid, "https://www.truestamp.com/verify/entropy_stellar/" + uuid},
 		{"entropy_bitcoin", uuid, "https://www.truestamp.com/verify/entropy_bitcoin/" + uuid},
+		{"entropy_drand", uuid, "https://www.truestamp.com/verify/entropy_drand/" + uuid},
 		{"block", uuid, "https://www.truestamp.com/verify/block/" + uuid},
 		{"beacon", uuid, "https://www.truestamp.com/verify/beacon/" + uuid},
 	}

@@ -84,7 +84,7 @@ func TestTheServersTranscriptDecodes(t *testing.T) {
 		ids = append(ids, s.ID)
 	}
 	if want := []string{"blocks", "blocks.healing", "beacons", "commitments.subjects", "commitments.blocks",
-		"entropy.nist", "entropy.stellar", "entropy.bitcoin", "items.team"}; !slices.Equal(ids, want) {
+		"entropy.nist", "entropy.stellar", "entropy.bitcoin", "entropy.drand", "items.team"}; !slices.Equal(ids, want) {
 		t.Errorf("catalog %q", ids)
 	}
 

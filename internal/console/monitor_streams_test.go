@@ -46,6 +46,7 @@ var lobbyCatalog = []StreamMeta{
 	{ID: "entropy.nist", Scope: "global", Title: "NIST beacon entropy observations"},
 	{ID: "entropy.stellar", Scope: "global", Title: "Stellar entropy observations"},
 	{ID: "entropy.bitcoin", Scope: "global", Title: "Bitcoin entropy observations"},
+	{ID: "entropy.drand", Scope: "global", Title: "drand entropy observations"},
 	{ID: "items.team", Scope: "team", Title: "Items in current team"},
 }
 

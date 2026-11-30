@@ -192,13 +192,20 @@ func TestLatest_EmptyIsNotFound(t *testing.T) {
 	}
 }
 
+// TestValidateSource pins the closed set to the sources the server's
+// entropy_observation resource serves (its source attribute's one_of, in
+// lib/truestamp/entropy/entropy_observation.ex of truestamp-v2), in the
+// CLI's order. Mutant killed: a source dropped from or added to Sources.
 func TestValidateSource(t *testing.T) {
+	if want := []string{"entropy_nist", "entropy_stellar", "entropy_bitcoin", "entropy_drand"}; !slices.Equal(Sources, want) {
+		t.Errorf("Sources = %q, want %q", Sources, want)
+	}
 	for _, s := range Sources {
 		if err := ValidateSource(s); err != nil {
 			t.Errorf("%s rejected: %v", s, err)
 		}
 	}
-	for _, bad := range []string{"", "nist", "stellar", "ENTROPY_NIST", "entropy"} {
+	for _, bad := range []string{"", "nist", "stellar", "drand", "ENTROPY_NIST", "ENTROPY_DRAND", "entropy"} {
 		if err := ValidateSource(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

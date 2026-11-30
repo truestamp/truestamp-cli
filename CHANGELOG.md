@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `drand_signature_invalid`. The CLI passes all 540 conformance cases of
   the synced specification under the signature method, comparing each
   case's `expected`, never its `expected_read`.
+- **drand wherever the service serves it.** The Truestamp service now
+  captures drand rounds as entropy observations and serves their proofs,
+  so `proofs get --type` takes `entropy_drand`, and `entropy list` and
+  `entropy latest` take `--source entropy_drand`. An observation's card
+  shows a drand round's `round` and `signature` and links its
+  `/entropy/<id>` and `/verify/entropy_drand/<id>` pages. The console's
+  Monitor lists the server's `entropy.drand` stream, whose rows read
+  `entropy.drand` and `entropy.drand.burst`.
 
 ### Fixed
 
