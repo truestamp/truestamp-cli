@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-30
+
 ### Added
 
 - **`verify` checks drand entropy.** The proof specification now names
@@ -2734,7 +2736,8 @@ carried it, and not whether a third-party service happened to answer.
   v0.1.0 is the first release of a standalone Go codebase; the two share
   nothing beyond the repository name.
 
-[Unreleased]: https://github.com/truestamp/truestamp-cli/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/truestamp/truestamp-cli/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.20.0
 [0.19.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.19.0
 [0.18.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.18.0
 [0.17.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.17.0
