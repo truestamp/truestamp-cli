@@ -40,16 +40,36 @@ import (
 )
 
 // specMDFiles are the files SPEC.md section 9's table lists under spec/, but
-// its one constructions text, specMDConstructionsText.
+// its constructions texts, specMDConstructionsTexts.
 var specMDFiles = []string{
 	"constants.json", "drand-chains.json", "encodings.json", "exit-codes.json", "keyring.production.json",
 	"keys.nonproduction.json", "network-pins.json", "networks.json", "prefixes.json",
 	"reason-codes.json", "schema.json", "small-order-keys.json", "value-classes.json",
 }
 
-// specMDConstructionsText is the one text SPEC.md section 9 names, the text
-// of section 7.3.
-const specMDConstructionsText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+// specMDCurrentText is the digest of the current text, the one SPEC.md
+// section 7.3 prints and states as "The current text: ...", under which
+// Truestamp issues proofs.
+const specMDCurrentText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+
+// specMDEarlierTexts are the digests of the earlier texts SPEC.md section
+// 7.3 names under "Earlier texts", oldest first: the genesis text, which
+// Truestamp issued proofs under from September 2026 until the current text
+// added drand. A text is only ever added to CONSTRUCTIONS_ACCEPTED, never
+// removed (SPEC.md sections 7.2 and 9), so a proof issued under an earlier
+// text keeps verifying; this list only grows.
+var specMDEarlierTexts = []string{
+	"c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49",
+}
+
+// specMDConstructionsTexts are the texts SPEC.md section 9's table lists
+// under spec/constructions/, the current text and each earlier one, sorted:
+// CONSTRUCTIONS_ACCEPTED.
+func specMDConstructionsTexts() []string {
+	texts := append(slices.Clone(specMDEarlierTexts), specMDCurrentText)
+	slices.Sort(texts)
+	return texts
+}
 
 // fixture decodes testdata/verification/spec/<name> with encoding/json/v2,
 // each number as written (jsonnumber.AsWritten). v2 refuses anything but
@@ -118,7 +138,10 @@ func integers(t *testing.T, value any) any {
 }
 
 func TestAgreement_EveryFileUnderSpecIsOneSpecMDLists(t *testing.T) {
-	want := append(slices.Clone(specMDFiles), "constructions/"+specMDConstructionsText+".json")
+	want := slices.Clone(specMDFiles)
+	for _, digest := range specMDConstructionsTexts() {
+		want = append(want, "constructions/"+digest+".json")
+	}
 	slices.Sort(want)
 	if got := Names(); !slices.Equal(got, want) {
 		t.Fatalf("the embedded spec/ holds %q, want the files of SPEC.md section 9: %q", got, want)
@@ -623,13 +646,20 @@ func TestAgreement_ConstructionsDigests(t *testing.T) {
 			t.Errorf("IsAccepted(%s) = false", digest)
 		}
 	}
-	if got := Accepted(); !slices.Equal(got, []string{specMDConstructionsText}) {
-		t.Errorf("Accepted() = %q, want only %s, the one text SPEC.md section 9 names", got, specMDConstructionsText)
+	if got := Accepted(); !slices.Equal(got, specMDConstructionsTexts()) {
+		t.Errorf("Accepted() = %q, want the texts SPEC.md section 9 names, the current text and each earlier one, %q", got, specMDConstructionsTexts())
 	}
-	if !IsAccepted(specMDConstructionsText) {
-		t.Errorf("IsAccepted(%s), the text SPEC.md section 9 names, = false", specMDConstructionsText)
+	for _, digest := range specMDConstructionsTexts() {
+		if !IsAccepted(digest) {
+			t.Errorf("IsAccepted(%s), a text SPEC.md section 9 names, = false", digest)
+		}
+		for _, other := range []string{strings.ToUpper(digest), digest[1:], digest + "0"} {
+			if IsAccepted(other) {
+				t.Errorf("IsAccepted(%q) = true, want false", other)
+			}
+		}
 	}
-	for _, digest := range []string{strings.ToUpper(specMDConstructionsText), specMDConstructionsText[1:], "", strings.Repeat("0", 64)} {
+	for _, digest := range []string{"", strings.Repeat("0", 64)} {
 		if IsAccepted(digest) {
 			t.Errorf("IsAccepted(%q) = true, want false", digest)
 		}

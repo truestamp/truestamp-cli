@@ -742,12 +742,14 @@ func TestDerive_TheEngine(t *testing.T) {
 
 // A comparison holds only between two equal strings, two equal numbers or
 // two nulls (SPEC.md section 10.2, step 9); a check may name only the 15
-// rows of SPEC.md sections 10.2, step 9, and 10.3, each a row of every
-// accepted constructions text. Mutants killed: sameValue holding for the
-// number 0 and the string "0" (fmt.Sprint equality); equalCheck accepting
-// any construction (merkle_path, a row of the text DERIVE never names,
-// passes); a name added to deriveConstructions that is not a row of the
-// text.
+// rows of SPEC.md sections 10.2, step 9, and 10.3, each a row of the
+// current text, whose 29 rows are SPEC.md section 7.3's. The row-set check
+// covers the current text only (section 7.3): the genesis text, an earlier
+// one, has 28 rows and no drand row, and holds every other row DERIVE
+// names. Mutants killed: sameValue holding for the number 0 and the
+// string "0" (fmt.Sprint equality); equalCheck accepting any construction
+// (merkle_path, a row of the text DERIVE never names, passes); a name
+// added to deriveConstructions that is not a row of the text.
 func TestDerive_ComparisonsAndConstructionNames(t *testing.T) {
 	for _, c := range []struct {
 		a, b any
@@ -768,6 +770,13 @@ func TestDerive_ComparisonsAndConstructionNames(t *testing.T) {
 	if err != nil || len(paths) != len(specdata.Accepted()) {
 		t.Fatalf("constructions texts %q, %v", paths, err)
 	}
+	current := currentText(t)
+	// The rows each earlier text lacks of the current text's, and the
+	// count of its rows (SPEC.md section 7.3, "Earlier texts").
+	earlier := map[string]struct {
+		lacks []string
+		rows  int
+	}{genesisText: {[]string{"drand"}, 28}}
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -777,13 +786,22 @@ func TestDerive_ComparisonsAndConstructionNames(t *testing.T) {
 		if err := json.Unmarshal(data, &rows); err != nil {
 			t.Fatal(err)
 		}
+		d := strings.TrimSuffix(filepath.Base(path), ".json")
+		want, lacks := 29, []string(nil)
+		if d != current {
+			e, ok := earlier[d]
+			if !ok {
+				t.Fatalf("%s is neither the current text nor an earlier one SPEC.md section 7.3 names", filepath.Base(path))
+			}
+			want, lacks = e.rows, e.lacks
+		}
 		for _, name := range deriveConstructions {
-			if _, ok := rows[name]; !ok {
-				t.Errorf("%s has no row %s", filepath.Base(path), name)
+			if _, ok := rows[name]; ok == slices.Contains(lacks, name) {
+				t.Errorf("%s: row %s present %v", filepath.Base(path), name, ok)
 			}
 		}
-		if len(rows) != 29 {
-			t.Errorf("%s has %d rows, SPEC.md section 7.3's text 29", filepath.Base(path), len(rows))
+		if len(rows) != want {
+			t.Errorf("%s has %d rows, want %d (SPEC.md section 7.3)", filepath.Base(path), len(rows), want)
 		}
 	}
 	if len(deriveConstructions) != 15 || !slices.IsSorted(deriveConstructions) {

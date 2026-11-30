@@ -6,6 +6,7 @@ package verifier
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"testing"
 
@@ -256,40 +257,94 @@ func digestOfText(t *testing.T, text any) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Check 6: CONSTRUCTIONS_ACCEPTED holds the one text, which every positive
-// proof carries in full; each mode that names an accepted text, or none,
-// passes, and the row names the mode, with the d it computed in full mode
-// only; a full text changed by a byte or a row fails construction_mismatch
-// with the d it computed, member order being no byte of it; a reference to
-// a text not accepted fails construction_mismatch with its d declared; and
-// any other value fails shape_invalid at check 3. Mutants killed: the
+// genesisText is d of the genesis text, the earlier text SPEC.md section
+// 7.3 names, under which Truestamp issued every proof before drand.
+const genesisText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
+
+// currentText is d of the current text (SPEC.md section 7.3), the one text
+// every positive proof carries in full, since Truestamp issues proofs under
+// the current text only. Each other accepted text is an earlier one, which
+// a verifier accepts as it accepts the current text.
+func currentText(t *testing.T) string {
+	t.Helper()
+	var current string
+	for name, proof := range positiveProofs(t) {
+		d := digestOfText(t, proof["constructions"])
+		if current != "" && d != current {
+			t.Fatalf("%s carries %s, another positive proof %s", name, d, current)
+		}
+		current = d
+	}
+	if !specdata.IsAccepted(current) {
+		t.Fatalf("the positive proofs carry %s, which CONSTRUCTIONS_ACCEPTED does not hold", current)
+	}
+	return current
+}
+
+// acceptedText is the accepted text whose digest is d, as specdata embeds
+// it, parsed.
+func acceptedText(t *testing.T, d string) map[string]any {
+	t.Helper()
+	data, err := specdata.File("constructions/" + d + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := strictjson.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text.(map[string]any)
+}
+
+// Check 6: CONSTRUCTIONS_ACCEPTED holds the current text, which every
+// positive proof carries in full, and the earlier genesis text (SPEC.md
+// section 7.3); each mode that names an accepted text, current or earlier,
+// or none, passes, and the row names the mode, with the d it computed in
+// full mode only; a full text changed by a byte or a row fails
+// construction_mismatch with the d it computed, member order being no byte
+// of it; a reference to a text not accepted fails construction_mismatch
+// with its d declared; and any other value fails shape_invalid at check 3. Mutants killed: the
 // digest taken over encoding/json's Marshal of the text (every full text
 // fails, since Marshal escapes its < and >); a reference's pass row giving
 // its d (the reference row's values carry constructions_digest); a
 // reference compared without its digest checked (the unaccepted reference
-// passes).
+// passes); CONSTRUCTIONS_ACCEPTED holding the current text alone (every
+// proof issued under the genesis text fails construction_mismatch, the
+// regression of v0.20.0).
 func TestShape_CheckSixConstructions(t *testing.T) {
 	proofs := positiveProofs(t)
-	accepted := specdata.Accepted()
-	if len(accepted) != 1 {
-		t.Fatalf("CONSTRUCTIONS_ACCEPTED holds %d texts", len(accepted))
+	d := currentText(t)
+	if want := []string{genesisText, d}; !slices.Equal(specdata.Accepted(), want) {
+		t.Fatalf("CONSTRUCTIONS_ACCEPTED = %q, want the genesis text and the current one, %q", specdata.Accepted(), want)
 	}
-	d := accepted[0]
 	url := constructionsReferencePrefix + d + constructionsReferenceSuffix
 	constructions := Pointer{Name("constructions")}
 	for _, name := range sortedProofs(proofs) {
 		proof := proofs[name]
 		if digestOfText(t, proof["constructions"]) != d {
-			t.Fatalf("%s does not carry the accepted text in full", name)
+			t.Fatalf("%s does not carry the current text in full", name)
 		}
-		for mode, c := range map[string]struct {
+		type modeCase struct {
 			proof  map[string]any
 			values string
-		}{
+		}
+		cases := map[string]modeCase{
 			"full":      {proof, `{"constructions":"full","constructions_digest":"` + d + `"}`},
 			"reference": {put(proof, constructions, url), `{"constructions":"reference"}`},
 			"none":      {remove(proof, constructions), `{"constructions":"none"}`},
-		} {
+		}
+		for _, earlier := range specdata.Accepted() {
+			if earlier == d {
+				continue
+			}
+			text := acceptedText(t, earlier)
+			if digestOfText(t, text) != earlier {
+				t.Fatalf("spec/constructions/%s.json is not the text of its digest", earlier)
+			}
+			cases["full, the earlier text "+earlier] = modeCase{put(proof, constructions, text), `{"constructions":"full","constructions_digest":"` + earlier + `"}`}
+			cases["reference, the earlier text "+earlier] = modeCase{put(proof, constructions, constructionsReferencePrefix+earlier+constructionsReferenceSuffix), `{"constructions":"reference"}`}
+		}
+		for mode, c := range cases {
 			row := shapeRowOf(t, c.proof)
 			if got := rowSummary([]Row{row}); got != shapePasses || string(encode(t, row.Values)) != c.values {
 				t.Errorf("%s, %s: %s %s", name, mode, got, encode(t, row.Values))

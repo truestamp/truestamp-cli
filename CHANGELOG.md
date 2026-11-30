@@ -12,6 +12,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`verify` accepts proofs issued under the earlier constructions
+  text again.** v0.20.0 compiled the specification at a commit that had
+  replaced the September constructions text, digest
+  `c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49`,
+  with the current one,
+  `cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377`,
+  instead of adding it, so it rejected every proof Truestamp issued
+  before drand, whether it carried that text in full or by reference,
+  with `construction_mismatch` at SHAPE. The specification now keeps
+  every text it has issued under `spec/constructions/` (SPEC.md sections
+  7.2 and 7.3), and the CLI, synced to truestamp-verification
+  `9a3fb66e`, accepts both texts again. It passes all 556 conformance
+  cases, among them the 16 new `sameness-text_c0d70826-*` and
+  `sameness-reference_c0d70826-*` cases, each of which verifies exactly
+  as its sound proof does.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added

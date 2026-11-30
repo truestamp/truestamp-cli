@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -152,10 +153,12 @@ func signatureCovers(t *testing.T, prefix byte, envelope map[string]any) bool {
 	return ed25519.Verify(key, sum[:], sig)
 }
 
-// Every sameness-* case (41, SPEC.md section 13.3) reads to the JCS that
+// Every sameness-* case (57, SPEC.md section 13.3) reads to the JCS that
 // was signed: each reformatted sound proof reads to exactly its sound
-// proof's served bytes, and every one's signature covers JCS of its parsed
-// proof. Mutant killed: hex4 reading a lowercase hex digit without its
+// proof's served bytes; each sound proof that carries the genesis text
+// in full (sameness-text_*, 8), signed again, is its own JCS and is its
+// sound proof but for constructions; and every one's signature covers JCS
+// of its parsed proof. Mutant killed: hex4 reading a lowercase hex digit without its
 // + 10 (the sameness-format-* files spell every a in a string as an
 // escape, whose hex ends in a lowercase digit).
 func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
@@ -164,7 +167,7 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := proofHashPrefix(t)
-	var count, reformatted int
+	var count, reformatted, earlierText int
 	for _, c := range cases {
 		if c.Family() != "sameness" {
 			continue
@@ -184,13 +187,36 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 		if c.Expected.Trace == "" {
 			continue
 		}
-		// A case that gives a sound proof's trace is that proof reformatted.
-		reformatted++
 		sound := strings.TrimSuffix(c.Expected.Trace, ".trace.json") + ".proof.json"
 		want, err := os.ReadFile(vectorcases.Path(sound))
 		if err != nil {
 			t.Fatal(err)
 		}
+		if strings.HasPrefix(c.ID, "sameness-text_") {
+			// The sound proof carrying an earlier text, signed again: its
+			// file is its own JCS, and it is the sound proof but for the
+			// text it carries.
+			earlierText++
+			if got := mustEncode(t, value); !bytes.Equal(got, data) {
+				t.Errorf("%s: the file is not its own JCS", c.ID)
+			}
+			soundValue, err := strictjson.Parse(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			withoutText := func(envelope any) []byte {
+				proof := maps.Clone(envelope.(map[string]any)["proof"].(map[string]any))
+				delete(proof, "constructions")
+				return mustEncode(t, proof)
+			}
+			if !bytes.Equal(withoutText(value), withoutText(soundValue)) {
+				t.Errorf("%s: the proof is not %s's but for constructions", c.ID, sound)
+			}
+			continue
+		}
+		// Any other case that gives a sound proof's trace is that proof
+		// reformatted.
+		reformatted++
 		if bytes.Equal(data, want) {
 			t.Fatalf("%s: the file is not reformatted", c.ID)
 		}
@@ -198,8 +224,8 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 			t.Errorf("%s: JCS of the envelope differs from %s", c.ID, sound)
 		}
 	}
-	if count != 41 || reformatted != 13 {
-		t.Fatalf("sameness cases = %d (%d reformatted), want 41 (13)", count, reformatted)
+	if count != 57 || reformatted != 13 || earlierText != 8 {
+		t.Fatalf("sameness cases = %d (%d reformatted, %d carrying an earlier text), want 57 (13, 8)", count, reformatted, earlierText)
 	}
 }
 
