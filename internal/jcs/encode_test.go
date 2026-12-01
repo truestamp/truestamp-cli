@@ -224,8 +224,8 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 			t.Errorf("%s: JCS of the envelope differs from %s", c.ID, sound)
 		}
 	}
-	if count != 57 || reformatted != 13 || earlierText != 8 {
-		t.Fatalf("sameness cases = %d (%d reformatted, %d carrying an earlier text), want 57 (13, 8)", count, reformatted, earlierText)
+	if count != 81 || reformatted != 13 || earlierText != 20 {
+		t.Fatalf("sameness cases = %d (%d reformatted, %d carrying an earlier text), want 81 (13, 20)", count, reformatted, earlierText)
 	}
 }
 

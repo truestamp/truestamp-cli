@@ -289,16 +289,17 @@ func citation(t *testing.T) (commit, manifest string) {
 
 // The conformance test of SPEC.md section 13.1: this verifier, of the
 // signature method of section 6.5, gives the expected output of every case
-// of cases.json, all 556, each of the 95 online ones answered from its
+// of cases.json, all 580, each of the 95 online ones answered from its
 // replay file by the replay adapter (SPEC.md section 13.2), as section 13.1
 // compares it (conformance) with each case's expected, never its
 // expected_read, the read method's: the 65 bare rejections by code and
-// sub_reason, and the 491 reports by label and every row, by their edges
-// too the 89 online reports and the 213 offline ones whose proof carries a
+// sub_reason, and the 515 reports by label and every row, by their edges
+// too the 89 online reports and the 221 offline ones whose proof carries a
 // drand entropy object, the one case whose expected gives a code
-// (two_steps-policy-derive) by that code, and the 38 cases that name one
+// (two_steps-policy-derive) by that code, and the 50 cases that name one
 // of the 12 sound traces by that trace, the eight sameness-text_c0d70826-*
-// cases, which carry the genesis text, among them. It logs the claim of conformance
+// cases, which carry the genesis text, and the 12 sameness-text_cc0cc252-*
+// cases, which carry the drand text, among them. It logs the claim of conformance
 // section 13.1 asks for, the spec commit, the digest of MANIFEST.sha256
 // and the drand method (citation). Each case also goes through
 // verifier.Verify, which `truestamp verify` runs, and its encoded output
@@ -322,8 +323,8 @@ func TestConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 556 {
-		t.Fatalf("cases.json holds %d cases, want 556", len(cases))
+	if len(cases) != 580 {
+		t.Fatalf("cases.json holds %d cases, want 580", len(cases))
 	}
 	tally := map[string]int{}
 	for _, c := range cases {
@@ -341,8 +342,8 @@ func TestConformance(t *testing.T) {
 		})
 	}
 	want := map[string]int{
-		"matched": 556, "online": 95, "bare rejection": 65, "report": 491,
-		"the code": 1, "the edges": 302, "the trace": 38, "through Verify": 556,
+		"matched": 580, "online": 95, "bare rejection": 65, "report": 515,
+		"the code": 1, "the edges": 310, "the trace": 50, "through Verify": 580,
 	}
 	if len(tally) != len(want) {
 		t.Fatalf("tally %v, want %v", tally, want)

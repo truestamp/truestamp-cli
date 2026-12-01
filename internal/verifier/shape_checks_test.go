@@ -261,6 +261,11 @@ func digestOfText(t *testing.T, text any) string {
 // 7.3 names, under which Truestamp issued every proof before drand.
 const genesisText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
 
+// drandText is d of the drand text, the earlier text SPEC.md section 7.3
+// names, under which Truestamp issued proofs from when drand became an
+// entropy source until the current text replaced it.
+const drandText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+
 // currentText is d of the current text (SPEC.md section 7.3), the one text
 // every positive proof carries in full, since Truestamp issues proofs under
 // the current text only. Each other accepted text is an earlier one, which
@@ -297,8 +302,8 @@ func acceptedText(t *testing.T, d string) map[string]any {
 }
 
 // Check 6: CONSTRUCTIONS_ACCEPTED holds the current text, which every
-// positive proof carries in full, and the earlier genesis text (SPEC.md
-// section 7.3); each mode that names an accepted text, current or earlier,
+// positive proof carries in full, and the earlier genesis and drand texts
+// (SPEC.md section 7.3); each mode that names an accepted text, current or earlier,
 // or none, passes, and the row names the mode, with the d it computed in
 // full mode only; a full text changed by a byte or a row fails
 // construction_mismatch with the d it computed, member order being no byte
@@ -314,8 +319,10 @@ func acceptedText(t *testing.T, d string) map[string]any {
 func TestShape_CheckSixConstructions(t *testing.T) {
 	proofs := positiveProofs(t)
 	d := currentText(t)
-	if want := []string{genesisText, d}; !slices.Equal(specdata.Accepted(), want) {
-		t.Fatalf("CONSTRUCTIONS_ACCEPTED = %q, want the genesis text and the current one, %q", specdata.Accepted(), want)
+	want := []string{genesisText, drandText, d}
+	slices.Sort(want)
+	if !slices.Equal(specdata.Accepted(), want) {
+		t.Fatalf("CONSTRUCTIONS_ACCEPTED = %q, want the genesis text, the drand text and the current one, %q", specdata.Accepted(), want)
 	}
 	url := constructionsReferencePrefix + d + constructionsReferenceSuffix
 	constructions := Pointer{Name("constructions")}

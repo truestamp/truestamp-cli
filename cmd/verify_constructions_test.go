@@ -19,11 +19,14 @@ import (
 
 // genesisText is the digest of the genesis constructions text, the earlier
 // text SPEC.md section 7.3 names, under which Truestamp issued every proof
-// before drand became an entropy source. currentText is the digest of the
-// current text, which the sound vectors carry.
+// before drand became an entropy source. drandText is the digest of the
+// drand text, the earlier text Truestamp issued proofs under from when drand
+// became an entropy source until the current text replaced it. currentText
+// is the digest of the current text, which the sound vectors carry.
 const (
 	genesisText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
-	currentText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+	drandText   = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+	currentText = "032062aec02be55f4fdf00a6fe9d07c4dbef8dcf472f13981220f85549b159f5"
 )
 
 // underGenesisText is the sound proof vectors/positive/<name> carrying
@@ -63,7 +66,9 @@ func underGenesisText(t *testing.T, name string, constructions any) string {
 // vectors/keyring.test.json` failed every such proof construction_mismatch
 // at SHAPE. Each run, of the proof built here from the sound
 // item-genesis-witness vector and of the spec's own
-// sameness-{text,reference}_c0d70826-item-genesis-witness vectors, is
+// sameness-{text,reference}_c0d70826-item-genesis-witness vectors, and of
+// the drand text's sameness-{text,reference}_cc0cc252-item-genesis-witness
+// vectors, is
 // supplied-keyring, exit 6, with no failing row, and its rows are the
 // sound proof's but for the digest SHAPE names in full mode.
 func TestVerify_AProofUnderTheGenesisTextVerifies(t *testing.T) {
@@ -95,6 +100,8 @@ func TestVerify_AProofUnderTheGenesisTextVerifies(t *testing.T) {
 		{"by reference, rebuilt", underGenesisText(t, name, reference), "reference", ""},
 		{"in full, the vector", vectorcases.Path("negative/sameness-text_c0d70826-" + name), "full", genesisText},
 		{"by reference, the vector", vectorcases.Path("negative/sameness-reference_c0d70826-" + name), "reference", ""},
+		{"the drand text in full, the vector", vectorcases.Path("negative/sameness-text_cc0cc252-" + name), "full", drandText},
+		{"the drand text by reference, the vector", vectorcases.Path("negative/sameness-reference_cc0cc252-" + name), "reference", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			stdout, stderr, code := verifyCLI(t, binaryPath, nil, nil, append([]string{c.path}, append(underTest(), "--json")...)...)

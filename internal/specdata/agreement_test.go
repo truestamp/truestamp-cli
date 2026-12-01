@@ -50,16 +50,19 @@ var specMDFiles = []string{
 // specMDCurrentText is the digest of the current text, the one SPEC.md
 // section 7.3 prints and states as "The current text: ...", under which
 // Truestamp issues proofs.
-const specMDCurrentText = "cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377"
+const specMDCurrentText = "032062aec02be55f4fdf00a6fe9d07c4dbef8dcf472f13981220f85549b159f5"
 
 // specMDEarlierTexts are the digests of the earlier texts SPEC.md section
 // 7.3 names under "Earlier texts", oldest first: the genesis text, which
-// Truestamp issued proofs under from September 2026 until the current text
-// added drand. A text is only ever added to CONSTRUCTIONS_ACCEPTED, never
+// Truestamp issued proofs under from September 2026 until the drand text
+// added drand, and the drand text, which Truestamp issued proofs under from
+// November 2026 until the current text said a walk takes its leaf index,
+// tree size and path as carried. A text is only ever added to CONSTRUCTIONS_ACCEPTED, never
 // removed (SPEC.md sections 7.2 and 9), so a proof issued under an earlier
 // text keeps verifying; this list only grows.
 var specMDEarlierTexts = []string{
 	"c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49",
+	"cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377",
 }
 
 // specMDConstructionsTexts are the texts SPEC.md section 9's table lists

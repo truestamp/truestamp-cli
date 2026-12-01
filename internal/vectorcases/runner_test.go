@@ -744,7 +744,7 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // failing row exactly when its expected rows do, and any other run takes
 // neither; a run that reaches DERIVE decides the external gate gateOf
 // gives (open in the 85 online cases that fail no row before CHAIN), and
-// every case whose gate does not open, the 402 offline reports and four
+// every case whose gate does not open, the 426 offline reports and four
 // online ones (gates-online-policy, gates-online-derive and the two
 // key_binding-unavailable-* cases), matches in full, every row, CHAIN's,
 // SOURCES' and WINDOW's under the closed gate and EXPECTED_HASH's
@@ -759,10 +759,10 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // window-inverted failing at WINDOW among them; each of the 89 online
 // reports has the edges its case gives (checkEdges): both null in the 29
 // labelled failed, both drawn in 41, only the submitted-before edge in 6
-// and only the submitted-after edge in 13; so does each of the 213 offline
+// and only the submitted-after edge in 13; so does each of the 221 offline
 // reports whose proof carries a drand entropy object: both null in the 184
 // labelled failed, and only the submitted-after edge, of the basis
-// drand_round_signed, in 29; a run that reaches DERIVE has
+// drand_round_signed, in 37; a run that reaches DERIVE has
 // exactly
 // the rows and trace of DERIVE that the model of derive_model_test.go gives
 // (checkDerive), and a run that ended before it has no trace; every row's
@@ -869,8 +869,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 556 {
-		t.Fatalf("cases.json holds %d cases, want 556", len(cases))
+	if len(cases) != 580 {
+		t.Fatalf("cases.json holds %d cases, want 580", len(cases))
 	}
 	tally := map[string]int{}
 	names := map[string]bool{}
@@ -990,14 +990,14 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"report, SHAPE fails":                  71,
 		"report, POLICY fails":                 19,
 		"report, DERIVE fails":                 191,
-		"report, passes through DERIVE":        91,
+		"report, passes through DERIVE":        115,
 		"online report, passes through DERIVE": 85,
 		"online report, POLICY fails":          1,
 		"online report, DERIVE fails":          1,
 		"online report, the gate fails":        2,
 		"bare rejection, its members":          65,
 		"report, the case gives its code":      1,
-		"matched in full":                      402,
+		"matched in full":                      426,
 		"online matched in full":               89,
 		"online the external gate opens":       85,
 		"online edges: none, label failed":     29,
@@ -1005,7 +1005,7 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"online edges: submitted_before only":  6,
 		"online edges: submitted_after only":   13,
 		"edges: none, label failed":            184,
-		"edges: submitted_after only":          29,
+		"edges: submitted_after only":          37,
 	}
 	if len(tally) != len(want) {
 		t.Fatalf("tally = %v, want %v", tally, want)
@@ -1196,15 +1196,17 @@ func TestCases_FamiliesCutAtShape(t *testing.T) {
 	}
 }
 
-// The 57 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
+// The 81 sameness-* cases (SPEC.md section 13.3) are cut at SHAPE: each
 // passes it, and its SHAPE row's values name its constructions mode, full
 // with the digest of its text, reference, or none, as its proof carries
-// it: 12 sameness-format-*, the five other spellings and the eight
-// sameness-text_c0d70826-* in full mode, 12 sameness-reference-* and the
-// eight sameness-reference_c0d70826-* in reference mode and 12
+// it: 12 sameness-format-*, the five other spellings, the eight
+// sameness-text_c0d70826-* and the 12 sameness-text_cc0cc252-* in full
+// mode, 12 sameness-reference-*, the eight sameness-reference_c0d70826-*
+// and the 12 sameness-reference_cc0cc252-* in reference mode, and 12
 // sameness-none-* with none. The 16 *_c0d70826-* cases carry the genesis
-// text, the earlier text of SPEC.md section 7.3, in full (their SHAPE row
-// names its digest) or by reference. Every one of them passes SHAPE and
+// text and the 24 *_cc0cc252-* cases the drand text, the earlier texts of
+// SPEC.md section 7.3, in full (their SHAPE row names its digest) or by
+// reference. Every one of them passes SHAPE and
 // POLICY whole, so its rows through POLICY are those of
 // TestCases_ThroughEveryStep. Mutants killed: check 6 giving the full
 // mode's values for a reference (each sameness-reference-* row names
@@ -1212,19 +1214,31 @@ func TestCases_FamiliesCutAtShape(t *testing.T) {
 // over encoding/json's Marshal of the text rather than its JCS (every
 // full-mode case fails construction_mismatch, since Marshal escapes the
 // text's < and >); CONSTRUCTIONS_ACCEPTED holding the current text alone
-// (each *_c0d70826-* case fails construction_mismatch, the regression of
-// v0.20.0).
-// genesisText is d of the genesis text, the earlier text of SPEC.md
-// section 7.3, which the *_c0d70826-* sameness cases carry.
-const genesisText = "c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49"
-
+// (each *_c0d70826-* and *_cc0cc252-* case fails construction_mismatch,
+// the regression of v0.20.0).
 func TestCases_SamenessCutAtShape(t *testing.T) {
+	testSamenessCutAtShape(t)
+}
+
+// earlierTexts are d of each earlier text of SPEC.md section 7.3, by the
+// first 8 hex digits its sameness cases are named by, with the count of
+// those cases: the genesis text over the sound proofs with no drand object,
+// and the drand text over every sound proof.
+var earlierTexts = map[string]struct {
+	digest string
+	cases  int
+}{
+	"c0d70826": {"c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49", 16},
+	"cc0cc252": {"cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377", 24},
+}
+
+func testSamenessCutAtShape(t *testing.T) {
 	cases, err := vectorcases.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	modes := map[string]int{}
-	var earlier int
+	earlier := map[string]int{}
 	for _, c := range cases {
 		if c.Family() != "sameness" {
 			continue
@@ -1248,21 +1262,37 @@ func TestCases_SamenessCutAtShape(t *testing.T) {
 		if got.ended || got.failed {
 			t.Errorf("%s: the run ended %v, failed %v", c.ID, got.ended, got.failed)
 		}
-		switch _, kind, _ := strings.Cut(c.ID, "-"); {
+		_, kind, _ := strings.Cut(c.ID, "-")
+		switch {
 		case strings.HasPrefix(kind, "reference-") && mode != "reference",
-			strings.HasPrefix(kind, "reference_c0d70826-") && (mode != "reference" || !strings.Contains(fmt.Sprint(proof["constructions"]), genesisText)),
 			strings.HasPrefix(kind, "none-") && mode != "none",
-			strings.HasPrefix(kind, "format-") && mode != "full",
-			strings.HasPrefix(kind, "text_c0d70826-") && (mode != "full" || want["constructions_digest"] != genesisText):
+			strings.HasPrefix(kind, "format-") && mode != "full":
 			t.Errorf("%s: mode %s, %v", c.ID, mode, want)
 		}
-		if strings.Contains(c.ID, "_c0d70826-") {
-			earlier++
+		for short, text := range earlierTexts {
+			switch {
+			case strings.HasPrefix(kind, "reference_"+short+"-"):
+				if mode != "reference" || !strings.Contains(fmt.Sprint(proof["constructions"]), text.digest) {
+					t.Errorf("%s: mode %s, %v", c.ID, mode, want)
+				}
+			case strings.HasPrefix(kind, "text_"+short+"-"):
+				if mode != "full" || want["constructions_digest"] != text.digest {
+					t.Errorf("%s: mode %s, %v", c.ID, mode, want)
+				}
+			default:
+				continue
+			}
+			earlier[short]++
 		}
 		modes[mode]++
 	}
-	if want := map[string]int{"full": 25, "reference": 20, "none": 12}; fmt.Sprint(modes) != fmt.Sprint(want) || earlier != 16 {
-		t.Fatalf("sameness modes %v and %d cases carrying the genesis text, want %v and 16", modes, earlier, want)
+	if want := map[string]int{"full": 37, "reference": 32, "none": 12}; fmt.Sprint(modes) != fmt.Sprint(want) {
+		t.Fatalf("sameness modes %v, want %v", modes, want)
+	}
+	for short, text := range earlierTexts {
+		if earlier[short] != text.cases {
+			t.Errorf("%d sameness cases carry the earlier text %s, want %d", earlier[short], short, text.cases)
+		}
 	}
 }
 
