@@ -776,7 +776,7 @@ func TestDerive_ComparisonsAndConstructionNames(t *testing.T) {
 	earlier := map[string]struct {
 		lacks []string
 		rows  int
-	}{genesisText: {[]string{"drand"}, 28}}
+	}{genesisText: {[]string{"drand"}, 28}, drandText: {nil, 29}}
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {

@@ -12,6 +12,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`verify` accepts a third constructions text, now the current one.**
+  The proof specification, synced at truestamp-verification `ee445d5c`,
+  adds the text
+  `032062aec02be55f4fdf00a6fe9d07c4dbef8dcf472f13981220f85549b159f5`,
+  whose `checks` row says a Merkle walk starts from a computed hash and
+  walks with the carried leaf index, tree size and path. Proofs issued
+  under the drand text,
+  `cc0cc252b89ae7bceb9c8a69b42544b828e4f0171ffe2868641d1e0e09bef377`,
+  and under the genesis text,
+  `c0d70826d7501d5089184d1947bad3dcc33c3172269d425f16fc0025ed07df49`,
+  keep verifying, in full or by reference. The CLI passes all 580
+  conformance cases, among them 24 new `sameness-text_cc0cc252-*` and
+  `sameness-reference_cc0cc252-*` cases, which cover every sound proof,
+  drand ones included.
+
 ## [0.20.1] - 2026-11-30
 
 ### Fixed
