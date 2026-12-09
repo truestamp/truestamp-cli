@@ -734,7 +734,7 @@ func unsourced(t *testing.T, c vectorcases.Case, o outcome) []string {
 // Every case of cases.json through every step: a case a step decides
 // gives exactly its code and sub_reason, and its rejection, as the
 // verifier writes it, is exactly {code, message, sub_reason}
-// (checkRejection), in the 65 such cases; every other case passes steps 0
+// (checkRejection), in the 71 such cases; every other case passes steps 0
 // to 3, and a report's rows are exactly its expected rows (expectedThrough),
 // all of them when the gate or SHAPE ends the run, whose label is then
 // failed, with the attribution none when the gate ended it and the
@@ -869,8 +869,8 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 580 {
-		t.Fatalf("cases.json holds %d cases, want 580", len(cases))
+	if len(cases) != 586 {
+		t.Fatalf("cases.json holds %d cases, want 586", len(cases))
 	}
 	tally := map[string]int{}
 	names := map[string]bool{}
@@ -984,7 +984,7 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"rejected at CONFIGURATION":            11,
 		"online, rejected at CONFIGURATION":    6,
 		"rejected at READ":                     1,
-		"rejected at PARSE":                    15,
+		"rejected at PARSE":                    21,
 		"rejected at ENVELOPE":                 32,
 		"report, the gate fails":               30,
 		"report, SHAPE fails":                  71,
@@ -995,7 +995,7 @@ func TestCases_ThroughEveryStep(t *testing.T) {
 		"online report, POLICY fails":          1,
 		"online report, DERIVE fails":          1,
 		"online report, the gate fails":        2,
-		"bare rejection, its members":          65,
+		"bare rejection, its members":          71,
 		"report, the case gives its code":      1,
 		"matched in full":                      426,
 		"online matched in full":               89,
@@ -1547,7 +1547,7 @@ func TestCases_FamiliesCutAtEnvelope(t *testing.T) {
 }
 
 // The families cut at PARSE are exactly SPEC.md section 13.3's: one READ
-// case and 15 PARSE cases, each with its sub_reason, and every report's
+// case and 21 PARSE cases, each with its sub_reason, and every report's
 // rows of READ and PARSE are two part-null passes. Mutant killed:
 // strictjson.MaxReadOctets one less than MAX_READ_OCTETS (the READ case's
 // file would be two octets over the limit).
@@ -1581,7 +1581,7 @@ func TestCases_FamiliesCutAtParse(t *testing.T) {
 			}
 		}
 	}
-	want := map[string]int{"duplicate_name": 3, "lone_surrogate": 1, "invalid_utf8": 1, "syntax": 2, "number": 7, "depth": 1}
+	want := map[string]int{"duplicate_name": 3, "lone_surrogate": 1, "noncharacter": 3, "invalid_utf8": 1, "syntax": 2, "number": 10, "depth": 1}
 	for k, n := range want {
 		if subReasons[k] != n {
 			t.Fatalf("parse sub_reasons = %v, want %v", subReasons, want)

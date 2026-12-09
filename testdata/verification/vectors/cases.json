@@ -51393,6 +51393,75 @@
     },
     "expected": {
       "code": "malformed_json",
+      "sub_reason": "noncharacter"
+    },
+    "id": "parse-noncharacter",
+    "proof": "negative/parse-noncharacter.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
+      "sub_reason": "noncharacter"
+    },
+    "id": "parse-noncharacter-escaped",
+    "proof": "negative/parse-noncharacter-escaped.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
+      "sub_reason": "noncharacter"
+    },
+    "id": "parse-noncharacter-surrogate_pair",
+    "proof": "negative/parse-noncharacter-surrogate_pair.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
       "sub_reason": "invalid_utf8"
     },
     "id": "parse-invalid-utf8",
@@ -51604,6 +51673,75 @@
     },
     "id": "parse-number-1e400",
     "proof": "negative/parse-number-1e400.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
+      "sub_reason": "number"
+    },
+    "id": "parse-number-negative_zero",
+    "proof": "negative/parse-number-negative_zero.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
+      "sub_reason": "number"
+    },
+    "id": "parse-number-negative_zero-fraction",
+    "proof": "negative/parse-number-negative_zero-fraction.proof.json"
+  },
+  {
+    "config": {
+      "environment": "test",
+      "keyring": "test",
+      "networks": {
+        "commitment": {
+          "bitcoin": "regtest",
+          "stellar": "testnet"
+        },
+        "entropy": {
+          "bitcoin": "regtest",
+          "drand": "testnet",
+          "stellar": "testnet"
+        }
+      }
+    },
+    "expected": {
+      "code": "malformed_json",
+      "sub_reason": "number"
+    },
+    "id": "parse-number-negative_underflow",
+    "proof": "negative/parse-number-negative_underflow.proof.json"
   },
   {
     "config": {

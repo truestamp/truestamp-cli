@@ -205,11 +205,15 @@ byte-stable form suitable for hashing and signing, pipes directly into
 'truestamp hash' (or use 'truestamp hash --jcs' as a shortcut).
 
 The input is read as a Truestamp verifier reads a proof (SPEC.md section
-10.1): a repeated member name, invalid UTF-8, a lone surrogate or nesting
-deeper than 32 is refused, and so is an integer of magnitude above
-2^53 - 1 and below 10^21, however it is written (9007199254740992,
-9007199254740992.0 or 1e16): send such a value as a string. Every other
-number is written as its nearest IEEE-754 double is, as RFC 8785 says.
+10.1): a repeated member name, invalid UTF-8, a lone surrogate, a
+noncharacter (U+FDD0 to U+FDEF, or U+FFFE or U+FFFF of any plane, written
+as itself or escaped) or nesting deeper than 32 is refused, and so is an
+integer of magnitude above 2^53 - 1 and below 10^21, however it is written
+(9007199254740992, 9007199254740992.0 or 1e16): send such a value as a
+string. A number whose nearest IEEE-754 double is -0 (-0, -0.0 or
+-1e-400) is refused too, since RFC 8785 would write it as 0: write 0.
+Every other number is written as its nearest IEEE-754 double is, as
+RFC 8785 says.
 
 Examples:
   truestamp jcs < claims.json | truestamp hash --prefix 0x10 -a sha256

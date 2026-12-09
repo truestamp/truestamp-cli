@@ -12,8 +12,8 @@ import (
 
 // A keyring body is read through the strict reader of SPEC.md section 10.1:
 // one that repeats a member name, begins with a byte order mark, has
-// content after its value, holds a lone surrogate or invalid UTF-8, or a
-// number J5 refuses is malformed, never a keyring, and the reader's
+// content after its value, holds a lone surrogate, a noncharacter or
+// invalid UTF-8, or a number J5 refuses (-0 among them) is malformed, never a keyring, and the reader's
 // rejection is kept; and one that does not have a keyring's shape is
 // malformed too. In a body the strict reader reads, absent and null
 // members are zero, unknown members are ignored, an integral spelling of
@@ -31,7 +31,9 @@ func TestParseKeyring_ReadsThroughTheStrictReader(t *testing.T) {
 		"trailing content":       `{"keys": []} {}`,
 		"a lone surrogate":       `{"keys": [{"key_id": "\ud800"}]}`,
 		"invalid UTF-8":          "{\"keys\": [{\"key_id\": \"\xff\"}]}",
+		"a noncharacter":         `{"keys": [{"key_id": "\uFFFE"}]}`,
 		"the integer gap":        `{"keys": [{"sequence": 9007199254740993}]}`,
+		"a sequence of -0":       `{"keys": [{"sequence": -0}]}`,
 		"a fraction":             `{"keys": [{"sequence": 1.5}]}`,
 		"a key id not a string":  `{"keys": [{"key_id": 5}]}`,
 		"keys not a list":        `{"keys": "x"}`,

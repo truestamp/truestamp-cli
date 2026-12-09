@@ -289,10 +289,10 @@ func citation(t *testing.T) (commit, manifest string) {
 
 // The conformance test of SPEC.md section 13.1: this verifier, of the
 // signature method of section 6.5, gives the expected output of every case
-// of cases.json, all 580, each of the 95 online ones answered from its
+// of cases.json, all 586, each of the 95 online ones answered from its
 // replay file by the replay adapter (SPEC.md section 13.2), as section 13.1
 // compares it (conformance) with each case's expected, never its
-// expected_read, the read method's: the 65 bare rejections by code and
+// expected_read, the read method's: the 71 bare rejections by code and
 // sub_reason, and the 515 reports by label and every row, by their edges
 // too the 89 online reports and the 221 offline ones whose proof carries a
 // drand entropy object, the one case whose expected gives a code
@@ -312,7 +312,7 @@ func citation(t *testing.T) (commit, manifest string) {
 // (every skip row's part differs); Edge.Value writing the instant one
 // unit of its class late, a second or, for NIST, a millisecond (every
 // drawn edge's instant differs); Rejection.Value
-// writing no sub_reason (the 47 rejections with one differ); TraceRow.Value
+// writing no sub_reason (the 53 rejections with one differ); TraceRow.Value
 // writing no part (every sound trace differs); windowClosed drawing no
 // submitted-after edge (every offline sound proof with a drand object
 // differs); and the drand check passing every signature (each
@@ -323,8 +323,8 @@ func TestConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 580 {
-		t.Fatalf("cases.json holds %d cases, want 580", len(cases))
+	if len(cases) != 586 {
+		t.Fatalf("cases.json holds %d cases, want 586", len(cases))
 	}
 	tally := map[string]int{}
 	for _, c := range cases {
@@ -342,8 +342,8 @@ func TestConformance(t *testing.T) {
 		})
 	}
 	want := map[string]int{
-		"matched": 580, "online": 95, "bare rejection": 65, "report": 515,
-		"the code": 1, "the edges": 310, "the trace": 50, "through Verify": 580,
+		"matched": 586, "online": 95, "bare rejection": 71, "report": 515,
+		"the code": 1, "the edges": 310, "the trace": 50, "through Verify": 586,
 	}
 	if len(tally) != len(want) {
 		t.Fatalf("tally %v, want %v", tally, want)

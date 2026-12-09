@@ -14,9 +14,11 @@
 // every other number is written as its nearest binary64 value is. It is
 // what `truestamp jcs` and `truestamp hash --jcs` canonicalize with.
 //
-// Everything else of RFC 8785, UTF-16 code-unit key ordering, string
-// escaping and ES6 number formatting, is github.com/gowebpki/jcs's, which
-// this package wraps and which no other package imports.
+// The ordering of member names by their UTF-16 code units and the escaping
+// of strings are this package's own (encode.go). Numbers are written by
+// github.com/gowebpki/jcs's NumberToJSON, ECMAScript's Number::toString,
+// the one part of that library this package uses and which no other
+// package imports.
 package jcs
 
 import "github.com/truestamp/truestamp-cli/internal/strictjson"
@@ -25,8 +27,10 @@ import "github.com/truestamp/truestamp-cli/internal/strictjson"
 // [strictjson.Parse] (rules J2 to J6 of SPEC.md section 10.1) and written
 // with [Encode]. A text the rules refuse gives the reader's
 // [*strictjson.Rejection]: a repeated member name, invalid UTF-8, a lone
-// surrogate, a depth above MAX_DEPTH, anything after the value, or a
-// number J5 refuses, such as 9007199254740992, 9007199254740992.0 or 1e16.
+// surrogate, a noncharacter, a depth above MAX_DEPTH, anything after the
+// value, or a number J5 refuses, such as 9007199254740992,
+// 9007199254740992.0, 1e16, or -0, -0.0 and -1e-400, whose nearest
+// binary64 value is -0.
 // Every other number is written as its nearest binary64 value is, so
 // 1 followed by 800 zeros and e-800 is written 1.
 func Transform(data []byte) ([]byte, error) {

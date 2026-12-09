@@ -22,6 +22,8 @@ func FuzzTransform(f *testing.F) {
 		`{"c": "\u0001", "tab": "\t"}`,
 		"{\"c\": \"\x01\", \"tab\": \"\\t\"}",
 		`{"z": -0.0}`,
+		`{"z": -1e-400, "y": -01}`,
+		`{"\uFFFE": "\ud83f\udfff", "a": "\ufdd0"}`,
 		`{"big": 1.0e21, "small": 1.0e-7}`,
 		"{\"name\": \"\u00c1vila\", \"emoji\": \"\U0001f600\"}",
 		"{\"\U0001f600\": 1, \"\uffff\": 2}",

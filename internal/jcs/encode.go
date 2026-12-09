@@ -44,8 +44,11 @@ var ErrOutsideProfile = errors.New("jcs: the value is not within the value profi
 // string or member name that is not UTF-8, a Number that is not finite, and
 // a Number that is integral, of magnitude above MAX_INTEGER and below 10^21.
 // It checks nothing else of the profile: a Number of -0 is written "0", as
-// RFC 8785 writes it, and the depth of a value is not checked. No parsed
-// value is refused, so a value that is comes from a defect in the caller.
+// RFC 8785 writes it, a string or member name that holds a noncharacter is
+// written as it is, and the depth of a value is not checked. The strict
+// reader refuses -0 and noncharacters (J5 and J3), so no parsed value holds
+// one. No parsed value is refused, so a value that is comes from a defect
+// in the caller.
 func Encode(v any) ([]byte, error) {
 	return appendValue(nil, v)
 }

@@ -97,6 +97,7 @@ const (
 	SubReasonSyntax        SubReason = "syntax"
 	SubReasonInvalidUTF8   SubReason = "invalid_utf8"
 	SubReasonLoneSurrogate SubReason = "lone_surrogate"
+	SubReasonNoncharacter  SubReason = "noncharacter"
 	SubReasonDuplicateName SubReason = "duplicate_name"
 	SubReasonNumber        SubReason = "number"
 	SubReasonDepth         SubReason = "depth"
@@ -127,7 +128,7 @@ var reasonTable = []ReasonEntry{
 		Status:     StatusBare,
 		Step:       "PARSE",
 		Meaning:    "the file breaks a parsing rule of section 10.1; sub_reason names the rule",
-		SubReasons: []SubReason{SubReasonSyntax, SubReasonInvalidUTF8, SubReasonLoneSurrogate, SubReasonDuplicateName, SubReasonNumber, SubReasonDepth},
+		SubReasons: []SubReason{SubReasonSyntax, SubReasonInvalidUTF8, SubReasonLoneSurrogate, SubReasonNoncharacter, SubReasonDuplicateName, SubReasonNumber, SubReasonDepth},
 	},
 	{
 		Code:       ReasonInvalidEnvelope,

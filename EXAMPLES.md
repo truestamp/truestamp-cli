@@ -1907,6 +1907,28 @@ printf '{"n":1e16}' | truestamp jcs
 values, naming the input that holds one
 (`truestamp hash: -: JCS canonicalization: malformed_json (number) at octet 5`).
 
+### Negative zero and noncharacters
+
+Two more values are refused for the same reason. A number whose nearest
+double is -0 (`-0`, `-0.0`, `-1e-400`) is refused, because RFC 8785 writes
+-0 as `0`: write `0`. A string or member name that holds a Unicode
+noncharacter (U+FDD0 to U+FDEF, or U+FFFE or U+FFFF of any plane), written
+as itself or escaped, is refused too. `truestamp hash --jcs` refuses both
+as `truestamp jcs` does.
+
+```sh
+printf '{"n":-0.0}' | truestamp jcs
+# stderr: JCS canonicalization: malformed_json (number) at octet 5
+# exit 1
+
+printf '{"n":1e-400}' | truestamp jcs
+# {"n":0}
+
+printf '{"s":"\\uFFFE"}' | truestamp jcs
+# stderr: JCS canonicalization: malformed_json (noncharacter) at octet 5
+# exit 1
+```
+
 ---
 
 ## `truestamp convert time`

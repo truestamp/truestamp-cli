@@ -24,11 +24,11 @@ func digest0x11(canonical []byte) string {
 
 // Transform writes each of these texts as RFC 8785 does, and its 0x11
 // digest is the one given: an explicit null, a control character and a
-// tab, -0.0 written 0, exponential floats, non-ASCII written unescaped, an
-// astral-plane name sorted on its UTF-16 code units, and MAX_INTEGER
-// itself. Mutant killed: Transform writing the parsed value with
-// encoding/json's Marshal (the astral-plane names sort by their UTF-8
-// octets, and -0 is written -0).
+// tab, 0.0 written 0, exponential floats, non-ASCII written unescaped, an
+// astral-plane name sorted on its UTF-16 code units before U+FFFD, and
+// MAX_INTEGER itself. Mutant killed: Transform writing the parsed value
+// with encoding/json's Marshal (the astral-plane names sort by their UTF-8
+// octets).
 func TestTransform_Vectors(t *testing.T) {
 	vectors := []struct {
 		name string
@@ -40,15 +40,15 @@ func TestTransform_Vectors(t *testing.T) {
 			"13ec6081eab8b87a582dc6c2d0f6ff561d79de8be10c652440b53e1b72a95099"},
 		{"control character and tab", `{"c": "\u0001", "tab": "\t"}`, `{"c":"\u0001","tab":"\t"}`,
 			"66d5ba7776a99a71bc63007419530297a231043bd74de64e9ef2b7b44f3deec2"},
-		{"negative zero", `{"z": -0.0}`, `{"z":0}`,
+		{"zero", `{"z": 0.0}`, `{"z":0}`,
 			"901865b9e33220a2601150ae2f202ad45d172458c8eb5865ccfd695c353e2430"},
 		{"exponential floats", `{"big": 1.0e21, "small": 1.0e-7}`, `{"big":1e+21,"small":1e-7}`,
 			"2f01621ad310054550edf66468a6db72601e6e983464fb594cb884585beef1c7"},
 		{"non-ASCII emitted unescaped", "{\"name\": \"\u00c1vila\", \"emoji\": \"\U0001f600\"}",
 			"{\"emoji\":\"\U0001f600\",\"name\":\"\u00c1vila\"}",
 			"65a18fbdd50f042c67de68433ede20023a529af601099cd735f4dd4805845eef"},
-		{"astral-plane key ordering", "{\"\U0001f600\": 1, \"\uffff\": 2}", "{\"\U0001f600\":1,\"\uffff\":2}",
-			"d0951cfce65f8af38e98d67bd15833bb89afa2163e1b4c707047c126d53a6710"},
+		{"astral-plane key ordering", "{\"\U0001f600\": 1, \"\ufffd\": 2}", "{\"\U0001f600\":1,\"\ufffd\":2}",
+			"acc5bd32798f32e932441ebeea7a4f988cfd98f8877e88ba4611e468163a122d"},
 	}
 	for _, v := range vectors {
 		t.Run(v.name, func(t *testing.T) {
@@ -90,6 +90,39 @@ func TestTransform_RefusesAnIntegerPastMaxInteger(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{`1e21`: `1e+21`, `1.5`: `1.5`, `[-9007199254740991]`: `[-9007199254740991]`} {
+		if got, err := Transform([]byte(in)); err != nil || string(got) != want {
+			t.Errorf("Transform(%s) = %s, %v; want %s", in, got, err, want)
+		}
+	}
+}
+
+// Transform refuses what the parsing rules J3 and J5 refuse and RFC 8785
+// alone would write: a number whose nearest binary64 value is -0, which
+// JCS would write as 0 (RFC 8785, erratum 7920), with the sub_reason
+// number, and a noncharacter in a string or a member name, raw or escaped,
+// which I-JSON excludes (RFC 7493 section 2.1), with the sub_reason
+// noncharacter. 0, 1e-400 and -5e-324 are written. Mutant killed:
+// Transform canonicalizing the bytes with gowebpki/jcs's Transform, which
+// writes -0 as 0 and copies a noncharacter through.
+func TestTransform_RefusesNegativeZeroAndNoncharacters(t *testing.T) {
+	for in, sub := range map[string]specdata.SubReason{
+		`-0`:                 specdata.SubReasonNumber,
+		`{"z":-0.0}`:         specdata.SubReasonNumber,
+		`[-1e-400]`:          specdata.SubReasonNumber,
+		`{"z":-0e5}`:         specdata.SubReasonNumber,
+		`"\uFFFE"`:           specdata.SubReasonNoncharacter,
+		"\"\uffff\"":         specdata.SubReasonNoncharacter,
+		`{"\ud83f\udffe":1}`: specdata.SubReasonNoncharacter,
+		"{\"a\":\"\ufdd0\"}": specdata.SubReasonNoncharacter,
+		`-01`:                specdata.SubReasonSyntax,
+	} {
+		got, err := Transform([]byte(in))
+		var rejection *strictjson.Rejection
+		if !errors.As(err, &rejection) || rejection.Code != specdata.ReasonMalformedJSON || rejection.SubReason != sub || got != nil {
+			t.Errorf("Transform(%q) = %s, %v; want malformed_json (%s)", in, got, err, sub)
+		}
+	}
+	for in, want := range map[string]string{`[0,0.0,-0.5]`: `[0,0,-0.5]`, `1e-400`: `0`, `-5e-324`: `-5e-324`, `"\ufffd\ufdcf"`: "\"\ufffd\ufdcf\""} {
 		if got, err := Transform([]byte(in)); err != nil || string(got) != want {
 			t.Errorf("Transform(%s) = %s, %v; want %s", in, got, err, want)
 		}
@@ -149,7 +182,7 @@ func isMalformed(err error) bool {
 // object members in descending order (the first text is written
 // {"b":2,"a":1}).
 func TestTransform_IsIdempotent(t *testing.T) {
-	for _, in := range []string{`{"b":2,"a":1}`, `{"z":-0.0,"big":1.0e21}`, `[9007199254740991,{"x":-9007199254740991}]`, `{"b":{"d":1,"c":2},"a":[3,1]}`} {
+	for _, in := range []string{`{"b":2,"a":1}`, `{"z":0.0,"big":1.0e21}`, `[9007199254740991,{"x":-9007199254740991}]`, `{"b":{"d":1,"c":2},"a":[3,1]}`} {
 		once, err := Transform([]byte(in))
 		if err != nil {
 			t.Fatalf("%s: %v", in, err)
