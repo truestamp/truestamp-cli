@@ -28,11 +28,12 @@
 //
 //   - an object is a map[string]any from its member names to their values,
 //     and an array is a []any;
-//   - a string is a Go string of Unicode scalar values, with every escape
-//     resolved;
+//   - a string is a Go string of Unicode scalar values, none of them a
+//     noncharacter (J3), with every escape resolved;
 //   - true and false are bools, and null is nil;
 //   - a number is a [Number], its nearest binary64 value (J5): 1, 1.0 and
-//     1e0 are one Number, and -0, -0.0 and -1e-400 read as 0.
+//     1e0 are one Number, and 0, 0.0 and 1e-400 read as 0, while -0, -0.0
+//     and -1e-400, whose nearest binary64 value is -0, are refused.
 //
 // # Constants
 //
@@ -83,7 +84,8 @@ func InIntegerGap(f float64) bool {
 // Number is a JSON number as J5 reads it: its nearest binary64 value, never
 // -0, never infinite, and never an integer of magnitude above MAX_INTEGER
 // and below 10^21. A Number the parser gives is always such a value; JCS
-// (internal/jcs) refuses one that is not.
+// (internal/jcs) refuses one that is infinite or in the integer gap, and
+// writes -0 as 0, as RFC 8785 does.
 type Number float64
 
 // Float64 returns n as a float64.
@@ -109,7 +111,8 @@ type Rejection struct {
 	// Code is specdata.ReasonInputTooLarge or specdata.ReasonMalformedJSON.
 	Code specdata.Reason
 	// SubReason is empty for input_too_large, and for malformed_json one of
-	// syntax, invalid_utf8, lone_surrogate, duplicate_name, number and depth.
+	// syntax, invalid_utf8, lone_surrogate, noncharacter, duplicate_name,
+	// number and depth.
 	SubReason specdata.SubReason
 	// Offset is the octet at which the reader stopped. It is informational
 	// and never compared (SPEC.md section 13.1).
@@ -371,8 +374,12 @@ var shortEscapes = [256]byte{
 
 // parseString reads a string after its opening '"'. The text is valid UTF-8
 // already, so every octet at or above 0x80 is part of a well-formed sequence
-// and is copied as it is.
+// and is copied as it is. J3 refuses a string, member names included, that
+// holds a noncharacter, written as itself or escaped, so the string is
+// judged once its closing quote is read and every escape is resolved; a
+// rejection for the noncharacter names the octet of the opening quote.
 func (p *parser) parseString() (string, error) {
+	opened := p.pos - 1
 	var out []byte
 	for {
 		start := p.pos
@@ -389,6 +396,9 @@ func (p *parser) parseString() (string, error) {
 		}
 		if p.data[p.pos] == '"' {
 			p.pos++
+			if holdsNoncharacter(out) {
+				return "", malformed(specdata.SubReasonNoncharacter, opened)
+			}
 			return string(out), nil
 		}
 
@@ -445,6 +455,31 @@ func (p *parser) parseUnicodeEscape() (rune, error) {
 	}
 }
 
+// isNoncharacter reports whether r is one of the 66 noncharacters J3
+// refuses (SPEC.md section 10.1): U+FDD0 to U+FDEF, and the last two code
+// points of each plane, U+FFFE and U+FFFF to U+10FFFE and U+10FFFF, whose
+// low 16 bits are 0xFFFE or 0xFFFF.
+func isNoncharacter(r rune) bool {
+	return (0xfdd0 <= r && r <= 0xfdef) || (0 <= r && r <= utf8.MaxRune && r&0xfffe == 0xfffe)
+}
+
+// holdsNoncharacter reports whether the UTF-8 text s holds a noncharacter.
+// Every noncharacter's UTF-8 form begins with an octet of 0xEF or above, so
+// a text with none is passed over without decoding.
+func holdsNoncharacter(s []byte) bool {
+	for i, c := range s {
+		if c >= 0xef {
+			for _, r := range string(s[i:]) {
+				if isNoncharacter(r) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return false
+}
+
 // hex4 reads four hex digits, in either case.
 func (p *parser) hex4() (rune, error) {
 	if len(p.data)-p.pos < 4 {
@@ -478,10 +513,15 @@ func (p *parser) parseNumber() (any, error) {
 	if p.data[p.pos] == '-' {
 		p.pos++
 	}
-	// `0`, or a digit from 1 to 9 followed by any digits.
+	// `0`, or a digit from 1 to 9 followed by any digits. A digit after a
+	// leading `0` is no number at all, so `01`, `-01` and `00` are syntax
+	// errors before J5 could judge the `-0` of `-01`.
 	switch {
 	case p.pos < len(p.data) && p.data[p.pos] == '0':
 		p.pos++
+		if p.pos < len(p.data) && '0' <= p.data[p.pos] && p.data[p.pos] <= '9' {
+			return nil, p.fail(specdata.SubReasonSyntax)
+		}
 	case p.pos < len(p.data) && '1' <= p.data[p.pos] && p.data[p.pos] <= '9':
 		p.pos = runEnd(p.data, p.pos)
 	default:
@@ -521,13 +561,19 @@ func (p *parser) atLeastOneDigit() error {
 	return nil
 }
 
-// profileNumber keeps a binary64 value within the value profile: -0 reads as
-// 0, and an integral value of magnitude above MAX_INTEGER and below 10^21 is
-// refused (J5). Every binary64 value of magnitude 2^53 or more is integral,
-// so that refuses every magnitude from 2^53 up to, but not including, 10^21.
+// profileNumber keeps a binary64 value within the value profile (J5): -0,
+// the nearest binary64 value of a number written with a minus sign whose
+// magnitude rounds to zero, such as -0, -0.0 or -1e-400, is refused, since
+// JCS writes it as 0 (RFC 8785, erratum 7920); and so is an integral value
+// of magnitude above MAX_INTEGER and below 10^21. Every binary64 value of
+// magnitude 2^53 or more is integral, so that refuses every magnitude from
+// 2^53 up to, but not including, 10^21.
 func profileNumber(value float64, at int) (any, error) {
 	if value == 0 {
-		// Both zeros compare equal; this keeps +0 only.
+		// Both zeros compare equal; only the sign bit tells them apart.
+		if math.Signbit(value) {
+			return nil, malformed(specdata.SubReasonNumber, at)
+		}
 		return Number(0), nil
 	}
 	if InIntegerGap(value) {

@@ -12,6 +12,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`verify` refuses a proof or keyring holding -0 or a Unicode
+  noncharacter.** The proof specification, synced at
+  truestamp-verification `e2088a5a`, adds both to the parsing rules of
+  SPEC.md section 10.1. A number whose nearest double is -0 (`-0`,
+  `-0.0`, `-1e-400`) is now `malformed_json (number)`, since RFC 8785
+  writes it as `0` and JCS of it would not read back as the value. A
+  string or member name holding a noncharacter (U+FDD0 to U+FDEF, or
+  U+FFFE or U+FFFF of any plane), raw or escaped, is the new
+  `malformed_json (noncharacter)`. `jcs`, `hash --jcs` and `items create`
+  read their input the same way and refuse the same values, with a hint
+  saying what to write instead. `01`, `-01` and `00` stay
+  `malformed_json (syntax)`. The CLI passes all 586 conformance cases,
+  among them the 6 new `parse-number-negative_zero*`,
+  `parse-number-negative_underflow` and `parse-noncharacter*` cases.
+
 ## [0.20.2] - 2026-12-01
 
 ### Changed

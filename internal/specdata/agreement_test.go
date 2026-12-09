@@ -477,7 +477,7 @@ func TestAgreement_ReasonCodesWithTheirSubReasons(t *testing.T) {
 // The sub_reason names SPEC.md sections 10.1 and 10.2, step 3, give, in
 // their order, written here from SPEC.md's text.
 func TestAgreement_SubReasonsAreSpecMDs(t *testing.T) {
-	parse := []SubReason{"syntax", "invalid_utf8", "lone_surrogate", "duplicate_name", "number", "depth"}
+	parse := []SubReason{"syntax", "invalid_utf8", "lone_surrogate", "noncharacter", "duplicate_name", "number", "depth"}
 	envelope := []SubReason{"document", "proof", "signature", "alg", "public_key", "value"}
 	if got := SubReasons(ReasonMalformedJSON); !slices.Equal(got, parse) {
 		t.Errorf("SubReasons(malformed_json) = %v, want SPEC.md section 10.1's %v", got, parse)

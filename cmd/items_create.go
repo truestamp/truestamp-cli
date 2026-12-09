@@ -480,8 +480,12 @@ func describeStrictRejection(err error) string {
 		return rej.Error() + ": a member name appears twice in one object; keep one"
 	case specdata.SubReasonNumber:
 		return rej.Error() + fmt.Sprintf(": a number is outside what every verifier reads exactly "+
-			"(an integer of magnitude above %d and below 10^21, or one no binary64 value holds); send it as a string",
+			"(an integer of magnitude above %d and below 10^21, or one no binary64 value holds); send it as a string, "+
+			"and write -0, or a negative number that rounds to it such as -1e-400, as 0",
 			strictjson.MaxInteger)
+	case specdata.SubReasonNoncharacter:
+		return rej.Error() + ": a string or member name holds a Unicode noncharacter " +
+			"(U+FDD0 to U+FDEF, or U+FFFE or U+FFFF of any plane), which no verifier reads; remove it"
 	case specdata.SubReasonDepth:
 		return rej.Error() + fmt.Sprintf(": the JSON is nested deeper than %d levels", strictjson.MaxDepth)
 	}

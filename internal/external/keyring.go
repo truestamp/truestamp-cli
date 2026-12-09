@@ -12,11 +12,12 @@
 //   - J1: a body over MAX_READ_OCTETS octets;
 //   - J2: a body that begins with a byte order mark, or has content after
 //     its value;
-//   - J3: invalid UTF-8 anywhere in the body, or an escaped lone surrogate;
+//   - J3: invalid UTF-8 anywhere in the body, an escaped lone surrogate,
+//     or a noncharacter, raw or escaped, in a string or member name;
 //   - J4: an object, at any depth, that repeats a member name;
-//   - J5: a number that overflows binary64, or whose value is an integer
-//     of magnitude above MAX_INTEGER and below 10^21, in any member, read
-//     or not;
+//   - J5: a number that overflows binary64, whose nearest binary64 value
+//     is -0, or whose value is an integer of magnitude above MAX_INTEGER
+//     and below 10^21, in any member, read or not;
 //   - J6: nesting deeper than MAX_DEPTH.
 //
 // Member names match exactly, case included: only keys and version name

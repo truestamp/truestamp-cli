@@ -7,6 +7,7 @@
 package strictjson
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -65,13 +66,14 @@ func TestParse_Values(t *testing.T) {
 	accepts(t, "\"\u00e9\U0001f600\x7f\"", "\u00e9\U0001f600\x7f")
 }
 
-// Two spellings of one number read alike. Mutant killed: profileNumber
-// keeping -0 (the -0 cases read as a value whose sign bit is set).
+// Two spellings of one number read alike, and a number written without a
+// minus sign whose magnitude rounds to zero reads as +0. Mutant killed:
+// profileNumber returning the zero nearest gives rather than Number(0).
 func TestParse_NumberSpellingsReadAlike(t *testing.T) {
 	for _, text := range []string{"1", "1.0", "1e0", "1E0", "10e-1", "0.1e1", "1.00000000000000000000000000000000001e0"} {
 		accepts(t, text, Number(1))
 	}
-	for _, text := range []string{"0", "-0", "-0.0", "-0e5", "-0E-5", "0e99999999999999999999", "1e-400", "-1e-400", "-2.4703282292062327e-324"} {
+	for _, text := range []string{"0", "0.0", "0e5", "0E-5", "0e99999999999999999999", "1e-400", "2.4703282292062327e-324", halfSmallestSubnormal} {
 		v, err := Parse([]byte(text))
 		if err != nil {
 			t.Fatalf("Parse(%q) error = %v", text, err)
@@ -80,6 +82,37 @@ func TestParse_NumberSpellingsReadAlike(t *testing.T) {
 		if !ok || n != 0 || math.Signbit(float64(n)) {
 			t.Fatalf("Parse(%q) = %#v, want +0", text, v)
 		}
+	}
+}
+
+// halfSmallestSubnormal is 2^-1075 written out in full, the tie between 0
+// and the smallest subnormal 2^-1074, which ties to even reads as 0.
+const halfSmallestSubnormal = "2.4703282292062327208828439643411068618252990130716238221279284125033775363510437593264991818081799618989828234772285886546332835517796989819938739800539093906315035659515570226392290858392449105184435931802849936536152500319370457678249219365623669863658480757001585769269903706311928279558551332927834338409351978015531246597263579574622766465272827220056374006485499977096599470454020828166226237857393450736339007967761930577506740176324673600968951340535537458516661134223766678604162159680461914467291840300530057530849048765391711386591646239524912623653881879636239373280423891018672348497668235089863388587925628302755995657524455507255189313690836254779186948667994968324049705821028513185451396213837722826145437693412532098591327667236328125e-324"
+
+// J5 and -0: a number written with a minus sign whose magnitude rounds to
+// zero, so that its nearest binary64 value is -0, is refused, however it is
+// written and wherever it stands; one whose magnitude rounds to the
+// smallest subnormal or above reads as itself. Mutant killed: profileNumber
+// without its sign-bit check (the -0 spellings would read as 0).
+func TestParse_J5_NegativeZero(t *testing.T) {
+	for _, text := range []string{
+		"-0", "-0.0", "-0e5", "-0E-3", "-0.000e+99", "-0e99999999999999999999",
+		"-1e-400", "-1e-99999999999999999999", "-2.4703282292062327e-324", "-" + halfSmallestSubnormal,
+		"-0." + strings.Repeat("0", 1000) + "1",
+		"[-0]", `{"a":-0.0}`, `[1,{"b":[-1e-400]}]`, "-0 ",
+	} {
+		refuses(t, text, specdata.SubReasonNumber)
+	}
+	smallest := Number(math.SmallestNonzeroFloat64)
+	accepts(t, "-5e-324", -smallest)
+	accepts(t, "-2.4703282292062328e-324", -smallest)
+	accepts(t, "-4.9406564584124654e-324", -smallest)
+	accepts(t, "5e-324", smallest)
+	accepts(t, "2.4703282292062328e-324", smallest)
+	// A digit after a leading zero is a syntax error, never J5's, with or
+	// without a minus sign.
+	for _, text := range []string{"-01", "-00", "-00.0", "-0123", "[-01]", `{"a":-00}`, "00", "01.5", "[01]"} {
+		refuses(t, text, specdata.SubReasonSyntax)
 	}
 }
 
@@ -209,8 +242,9 @@ func TestParse_J3_InvalidUTF8(t *testing.T) {
 			requireRejection(t, err, specdata.ReasonMalformedJSON, specdata.SubReasonInvalidUTF8)
 		}
 	}
-	// The edges of the scalar values: U+D7FF, U+E000, U+FFFF and U+10FFFF.
-	accepts(t, "\"\xed\x9f\xbf\xee\x80\x80\xef\xbf\xbf\xf4\x8f\xbf\xbf\"", "\ud7ff\ue000\uffff\U0010ffff")
+	// The edges of the scalar values that are not noncharacters: U+D7FF,
+	// U+E000, U+FFFD and U+10FFFD.
+	accepts(t, "\"\xed\x9f\xbf\xee\x80\x80\xef\xbf\xbd\xf4\x8f\xbf\xbd\"", "\ud7ff\ue000\ufffd\U0010fffd")
 	// The offset is the first invalid octet.
 	_, err := Parse([]byte("[\"ok\",\"\xff\"]"))
 	if r := requireRejection(t, err, specdata.ReasonMalformedJSON, specdata.SubReasonInvalidUTF8); r.Offset != 7 {
@@ -234,10 +268,63 @@ func TestParse_J3_LoneSurrogates(t *testing.T) {
 		refuses(t, text, specdata.SubReasonLoneSurrogate)
 	}
 	accepts(t, `"\ud800\udc00"`, "\U00010000")
-	accepts(t, `"\uDBFF\uDFFF"`, "\U0010ffff")
+	accepts(t, `"\uDBFF\uDFFD"`, "\U0010fffd")
 	accepts(t, `{"\ud83d\ude00":"\uD83D\uDE00"}`, map[string]any{"\U0001f600": "\U0001f600"})
 	// A high surrogate whose partner's escape is cut short is a syntax error.
 	refuses(t, `"\ud800\udc0"`, specdata.SubReasonSyntax)
+}
+
+// J3: no string, member names included, holds a noncharacter, written as
+// itself, as a \u escape in either case, or as an escaped surrogate pair.
+// All 66 are refused, and the code points beside each range are read.
+// Mutants killed: holdsNoncharacter skipping a text whose first octet of
+// 0xEF or above is not the noncharacter's, isNoncharacter testing only the
+// basic plane (U+1FFFE would be read), and parseString judging the string
+// before its last escape is resolved.
+func TestParse_J3_Noncharacters(t *testing.T) {
+	var noncharacters []rune
+	for r := rune(0xfdd0); r <= 0xfdef; r++ {
+		noncharacters = append(noncharacters, r)
+	}
+	for plane := rune(0); plane <= 16; plane++ {
+		noncharacters = append(noncharacters, plane<<16|0xfffe, plane<<16|0xffff)
+	}
+	if len(noncharacters) != 66 {
+		t.Fatalf("%d noncharacters, want 66", len(noncharacters))
+	}
+	for _, r := range noncharacters {
+		raw := string(r)
+		var escaped string
+		if r > 0xffff {
+			high, low := 0xd800+(r-0x10000)>>10, 0xdc00+(r-0x10000)&0x3ff
+			escaped = fmt.Sprintf(`\u%04x\u%04X`, high, low)
+		} else {
+			escaped = fmt.Sprintf(`\u%04X`, r)
+		}
+		for _, text := range []string{
+			`"` + raw + `"`, `"` + escaped + `"`, `"` + strings.ToLower(escaped) + `"`,
+			`"a\u00e9` + "\u00e9\U0001f600" + raw + `z"`, `"x` + escaped + `y"`,
+			`{"` + raw + `":1}`, `{"` + escaped + `":1}`, `{"a":"` + escaped + `"}`, `[1,"` + raw + `"]`,
+		} {
+			refuses(t, text, specdata.SubReasonNoncharacter)
+		}
+	}
+	// The neighbours of each range are scalar values like any other.
+	for _, r := range []rune{0xfdcf, 0xfdf0, 0xfffd, 0x1fffd, 0x20000, 0x10fffd, 0xef00, 0xfeff} {
+		accepts(t, `"`+string(r)+`"`, string(r))
+		accepts(t, `{"`+string(r)+`":"`+string(r)+`"}`, map[string]any{string(r): string(r)})
+	}
+	// Within one string, a syntax error or a lone surrogate after a
+	// noncharacter is named, since the string is judged only once it closes;
+	// and a noncharacter in a member name is named before the value is read.
+	refuses(t, `"\uFFFE\udc00"`, specdata.SubReasonLoneSurrogate)
+	refuses(t, "\"\uFFFE\x01\"", specdata.SubReasonSyntax)
+	refuses(t, `{"\uFFFF":-0}`, specdata.SubReasonNoncharacter)
+	// The offset is the opening quote of the string that holds it.
+	_, err := Parse([]byte(`["ok","a\uFDD0"]`))
+	if r := requireRejection(t, err, specdata.ReasonMalformedJSON, specdata.SubReasonNoncharacter); r.Offset != 6 {
+		t.Fatalf("offset = %d, want 6", r.Offset)
+	}
 }
 
 // J4: no two members with one name, compared as code points after

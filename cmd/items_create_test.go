@@ -226,11 +226,43 @@ func TestCLI_ItemsCreate_RepeatedNameRefusedLocally(t *testing.T) {
 	}
 }
 
+// TestCLI_ItemsCreate_NoncharacterRefusedLocally: a noncharacter in the
+// claims, raw or escaped, in a value or a member name, is refused before
+// sending (SPEC.md section 10.1, J3), from a claims file, from stdin and
+// from --metadata. Mutant killed: describeStrictRejection without its
+// noncharacter case (the hint is missing).
+func TestCLI_ItemsCreate_NoncharacterRefusedLocally(t *testing.T) {
+	text := `{"name":"A","description":"` + longDesc + "\uffff\"}"
+	path := writeClaims(t, text)
+	for _, tc := range []struct {
+		name  string
+		stdin string
+		args  []string
+		want  string
+	}{
+		{"file", "", []string{"--claims=" + path}, "parsing claims JSON: malformed_json (noncharacter)"},
+		{"stdin", `{"name":"A","metadata":{"\uFDD0":1}}`, []string{"-C"}, "parsing claims JSON from stdin: malformed_json (noncharacter)"},
+		{"metadata", "", []string{"-n", "T", "--metadata", `{"k":"\ud83f\udffe"}`}, "--metadata must be valid JSON: malformed_json (noncharacter)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := startCreateServer(t, http.StatusCreated, createdItemDoc)
+			_, stderr, exit := runCreate(t, tc.stdin, append(tc.args, "--api-key", "fake", "--base-url", s.URL)...)
+			if exit != 1 || !strings.Contains(stderr, tc.want) || !strings.Contains(stderr, "holds a Unicode noncharacter") {
+				t.Errorf("exit %d, stderr %q, want exit 1 and %q", exit, stderr, tc.want)
+			}
+			if n := s.hits.Load(); n != 0 {
+				t.Errorf("%d requests sent, want 0", n)
+			}
+		})
+	}
+}
+
 // TestCLI_ItemsCreate_J5NumberRefusedLocally walks MAX_INTEGER, the one
 // bound of rule J5 (SPEC.md section 10.1), through every way a number
 // reaches the claims: 2^53, and 9007199254740993.0, whose nearest binary64
-// is in J5's integer gap, are refused before sending, and 2^53 - 1 is sent
-// as written. Mutant killed: the claims checked with encoding/json instead
+// is in J5's integer gap, are refused before sending, as are -0.0 and
+// -1e-400, whose nearest binary64 value is -0, and 2^53 - 1 is sent as
+// written. Mutant killed: the claims checked with encoding/json instead
 // of the strict reader (2^53 is sent).
 func TestCLI_ItemsCreate_J5NumberRefusedLocally(t *testing.T) {
 	refused := []struct {
@@ -251,6 +283,10 @@ func TestCLI_ItemsCreate_J5NumberRefusedLocally(t *testing.T) {
 			"--metadata must be valid JSON: malformed_json (number)"},
 		{"location", "", func(*testing.T) []string { return []string{"-n", "B", "--location", "9007199254740992,1"} },
 			"--location latitude: malformed_json (number)"},
+		{"negative zero", `{"name":"B","metadata":{"n":-0.0}}`, func(*testing.T) []string { return []string{"-C"} },
+			"parsing claims JSON from stdin: malformed_json (number)"},
+		{"location negative zero", "", func(*testing.T) []string { return []string{"-n", "B", "--location", "1,-1e-400"} },
+			"--location longitude: malformed_json (number)"},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {

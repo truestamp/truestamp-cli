@@ -378,7 +378,7 @@ func TestLoad_KeyMemberClasses(t *testing.T) {
 	accepted := map[string]string{
 		"MAX_INTEGER":     fmt.Sprint(specdata.MaxInteger),
 		"zero as 0.0":     "0.0",
-		"zero as -0":      "-0",
+		"zero as 0e5":     "0e5",
 		"one as 1e0":      "1e0",
 		"one as 10e-1":    "10e-1",
 		"inactive key, 0": "0",
@@ -418,6 +418,8 @@ func TestLoad_TheKeyringsOwnForm(t *testing.T) {
 		"a key not an object": {`{"keys": [1], "version": "1.0"}`, CheckKeyMembers},
 		"trailing content":    {one + " {}", CheckJSON},
 		"a byte order mark":   {"\ufeff" + one, CheckJSON},
+		"sequence -0":         {strings.Replace(one, `"sequence": 0`, `"sequence": -0`, 1), CheckJSON},
+		"a noncharacter":      {`{"keys": [], "version": "1.0\uFFFE"}`, CheckJSON},
 	}
 	for name, c := range cases {
 		failure := failureOf(t, func() error { _, err := Load([]byte(c.text), "test", ""); return err }())
