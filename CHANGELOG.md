@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-10
+
 ### Changed
 
 - **`verify` refuses a proof or keyring holding -0 or a Unicode
@@ -2799,7 +2801,8 @@ carried it, and not whether a third-party service happened to answer.
   v0.1.0 is the first release of a standalone Go codebase; the two share
   nothing beyond the repository name.
 
-[Unreleased]: https://github.com/truestamp/truestamp-cli/compare/v0.20.2...HEAD
+[Unreleased]: https://github.com/truestamp/truestamp-cli/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.21.0
 [0.20.2]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.20.2
 [0.20.1]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.20.1
 [0.20.0]: https://github.com/truestamp/truestamp-cli/releases/tag/v0.20.0
