@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `malformed_json (syntax)`. The CLI passes all 586 conformance cases,
   among them the 6 new `parse-number-negative_zero*`,
   `parse-number-negative_underflow` and `parse-noncharacter*` cases.
+- **JCS is the standard library's canonicalizer.** `jcs`, `hash --jcs`,
+  `verify` and every hash the CLI takes over JCS now canonicalize with
+  Go's `encoding/json/jsontext` (`Value.Canonicalize`, RFC 8785). The
+  CLI's own member sort and string escaping are gone, and so is the
+  `gowebpki/jcs` dependency. The output is byte for byte what it was. The
+  strict reader still reads every text first, so the values
+  `Value.Canonicalize` would round or copy through are still refused.
 
 ## [0.20.2] - 2026-12-01
 

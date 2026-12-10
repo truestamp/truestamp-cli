@@ -6,13 +6,12 @@
 // cases.json and of the trace files under vectors/positive/ (section 13.2),
 // in which a run's trace is written (section 10.6).
 //
-// Members are ordered by the same UTF-16 sort as [Encode], and every name
-// and scalar is written by Encode, as JCS writes it (section 9), so the
-// form refuses exactly what Encode refuses.
+// It is JCS (encode.go) in Canonicalize's multiline layout, so the form
+// refuses exactly what Encode refuses.
 
 package jcs
 
-import "strings"
+import "encoding/json/jsontext"
 
 // CanonicalForm returns v in the canonical form of SPEC.md section 9, with
 // its final newline: members in JCS order, two-space indentation and LF line
@@ -26,63 +25,9 @@ import "strings"
 // v is a value as [Encode] takes it, and CanonicalForm refuses what Encode
 // refuses, with [ErrOutsideProfile].
 func CanonicalForm(v any) ([]byte, error) {
-	b, err := appendForm(nil, v, 0)
+	text, err := canonicalize(v, jsontext.WithIndent("  "), jsontext.SpaceAfterColon(true))
 	if err != nil {
 		return nil, err
 	}
-	return append(b, '\n'), nil
-}
-
-func appendForm(b []byte, v any, level int) ([]byte, error) {
-	switch t := v.(type) {
-	case map[string]any:
-		if len(t) == 0 {
-			return append(b, "{}"...), nil
-		}
-		names, err := sortedNames(t)
-		if err != nil {
-			return nil, err
-		}
-		b = append(b, "{\n"...)
-		for i, name := range names {
-			if i > 0 {
-				b = append(b, ",\n"...)
-			}
-			b = appendIndent(b, level+1)
-			if b, err = appendString(b, name); err != nil {
-				return nil, err
-			}
-			b = append(b, ": "...)
-			if b, err = appendForm(b, t[name], level+1); err != nil {
-				return nil, err
-			}
-		}
-		b = append(b, '\n')
-		b = appendIndent(b, level)
-		return append(b, '}'), nil
-	case []any:
-		if len(t) == 0 {
-			return append(b, "[]"...), nil
-		}
-		b = append(b, "[\n"...)
-		for i, element := range t {
-			if i > 0 {
-				b = append(b, ",\n"...)
-			}
-			b = appendIndent(b, level+1)
-			var err error
-			if b, err = appendForm(b, element, level+1); err != nil {
-				return nil, err
-			}
-		}
-		b = append(b, '\n')
-		b = appendIndent(b, level)
-		return append(b, ']'), nil
-	default:
-		return appendValue(b, v)
-	}
-}
-
-func appendIndent(b []byte, level int) []byte {
-	return append(b, strings.Repeat("  ", level)...)
+	return append(text, '\n'), nil
 }

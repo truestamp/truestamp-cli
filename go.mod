@@ -14,7 +14,6 @@ require (
 	github.com/drand/kyber v1.3.3
 	github.com/drand/kyber-bls12381 v0.3.5
 	github.com/gofrs/uuid/v5 v5.5.1
-	github.com/gowebpki/jcs v1.0.2
 	github.com/knadh/koanf/parsers/toml/v2 v2.2.2
 	github.com/knadh/koanf/providers/confmap v1.0.1
 	github.com/knadh/koanf/providers/env/v2 v2.0.2

@@ -75,8 +75,8 @@ func TestTransform_Vectors(t *testing.T) {
 // top level or in an object, each malformed_json with the sub_reason
 // number; 1e21, at the gap's top, 1.5, which is not integral, and
 // -MAX_INTEGER are written. Mutants killed: Transform canonicalizing the bytes
-// with gowebpki/jcs's Transform, which keeps 2^53 (each refusal is
-// missing); J5's gap tested against 2^53 rather than MAX_INTEGER
+// with jsontext's Value.Canonicalize alone, which writes 2^53 (each
+// refusal is missing); J5's gap tested against 2^53 rather than MAX_INTEGER
 // (9007199254740992 passes).
 func TestTransform_RefusesAnIntegerPastMaxInteger(t *testing.T) {
 	for _, in := range []string{
@@ -102,8 +102,8 @@ func TestTransform_RefusesAnIntegerPastMaxInteger(t *testing.T) {
 // number, and a noncharacter in a string or a member name, raw or escaped,
 // which I-JSON excludes (RFC 7493 section 2.1), with the sub_reason
 // noncharacter. 0, 1e-400 and -5e-324 are written. Mutant killed:
-// Transform canonicalizing the bytes with gowebpki/jcs's Transform, which
-// writes -0 as 0 and copies a noncharacter through.
+// Transform canonicalizing the bytes with jsontext's Value.Canonicalize
+// alone, which writes -0 as 0 and copies a noncharacter through.
 func TestTransform_RefusesNegativeZeroAndNoncharacters(t *testing.T) {
 	for in, sub := range map[string]specdata.SubReason{
 		`-0`:                 specdata.SubReasonNumber,
@@ -148,13 +148,12 @@ func TestTransform_ANumberIsItsNearestBinary64(t *testing.T) {
 
 // Transform refuses each malformed text as the strict reader does, with
 // malformed_json, so two texts, one malformed, never give one digest.
-// gowebpki/jcs before 1.0.2 was not a validating parser and rewrote each of
-// these texts into a different valid one ({"a":1 2} into {"a":12}); 1.0.2
-// refuses them, with an error of its own. Transform never hands the bytes
-// to the library, so neither behavior reaches it. A repeated member name,
-// which encoding/json's v1 API keeps the last of, is refused too. Mutant
-// killed: Transform canonicalizing the bytes with gowebpki/jcs's Transform
-// (1.0.1 accepts each rewrite, and 1.0.2's refusal is not malformed_json).
+// jsontext's Value.Canonicalize refuses them too, with an error of its own;
+// Transform never hands the bytes to the library, and the strict reader's
+// refusal comes first. A repeated member name, which encoding/json's v1 API
+// keeps the last of, is refused too. Mutant killed: Transform
+// canonicalizing the bytes with Value.Canonicalize alone (its refusal is
+// not malformed_json).
 func TestTransform_RefusesMalformedText(t *testing.T) {
 	for _, in := range []string{`{"a":1 2}`, `{"a":+1}`, `{"a":0009}`, `{"a":01}`, `{"a":.5}`, `{"a":1.}`, `[1 2]`} {
 		if jsontext.Value(in).IsValid() {

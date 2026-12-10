@@ -233,8 +233,8 @@ func TestCLI_Hash_PrefixMatchesJCS(t *testing.T) {
 // naming the input and malformed_json (number), and prints no digest; it
 // hashes MAX_INTEGER itself, sha256(0x11 || {"n":9007199254740991}). Of
 // two inputs, one refused, the other is still hashed. Mutant killed:
-// hashOne canonicalizing with gowebpki/jcs's Transform (each refused
-// spelling is hashed, exit 0).
+// hashOne canonicalizing with jsontext's Value.Canonicalize alone (each
+// refused spelling is hashed, exit 0).
 func TestCLI_Hash_JCS_RefusesAnIntegerPastMaxInteger(t *testing.T) {
 	for _, in := range []string{`{"n":9007199254740992}`, `{"n":9007199254740992.0}`, `{"n":1e16}`} {
 		cmd := exec.Command(binaryPath, "hash", "--prefix", "0x11", "--jcs", "--style", "bare", "--no-filename")
