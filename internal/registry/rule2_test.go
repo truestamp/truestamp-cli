@@ -1865,7 +1865,7 @@ var hasherPackages = []string{
 // path prefix ending in "/". A dependency off the list could hash, as
 // btcd's chainhash and golang.org/x/crypto do, so a new one is reviewed
 // before it joins.
-var importableDependencies = []string{"github.com/gowebpki/jcs", "github.com/knadh/koanf/", "github.com/spf13/pflag"}
+var importableDependencies = []string{"github.com/knadh/koanf/", "github.com/spf13/pflag"}
 
 // importableDependency reports whether p is on importableDependencies.
 func importableDependency(p string) bool {

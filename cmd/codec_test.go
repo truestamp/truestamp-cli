@@ -172,8 +172,8 @@ func jcsRun(t *testing.T, in string, args ...string) (string, string, int) {
 // code malformed_json and sub_reason number, with nothing on stderr; and
 // under --silent nothing on either.
 // MAX_INTEGER itself, 1e21 and 1.5 are written.
-// Mutant killed: runJCS canonicalizing with gowebpki/jcs's Transform
-// (9007199254740992 is written, exit 0).
+// Mutant killed: runJCS canonicalizing with jsontext's Value.Canonicalize
+// alone (9007199254740992 is written, exit 0).
 func TestCLI_JCS_RefusesAnIntegerPastMaxInteger(t *testing.T) {
 	for _, in := range []string{`{"n":9007199254740992}`, `{"n":9007199254740992.0}`, `{"n":1e16}`, `[-9007199254740993]`} {
 		for _, args := range [][]string{nil, {"--json"}, {"--silent"}} {

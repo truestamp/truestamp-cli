@@ -14,11 +14,13 @@
 // every other number is written as its nearest binary64 value is. It is
 // what `truestamp jcs` and `truestamp hash --jcs` canonicalize with.
 //
-// The ordering of member names by their UTF-16 code units and the escaping
-// of strings are this package's own (encode.go). Numbers are written by
-// github.com/gowebpki/jcs's NumberToJSON, ECMAScript's Number::toString,
-// the one part of that library this package uses and which no other
-// package imports.
+// The canonicalization itself is the standard library's: encoding/json/v2
+// marshals the value and encoding/json/jsontext's Value.Canonicalize sorts
+// its members by the UTF-16 code units of their names, escapes its strings
+// and writes its numbers as RFC 8785 says. That function does not read text
+// as section 10.1 does: it writes 9007199254740993 as 9007199254740992 and
+// -0 as 0, and copies a noncharacter through. So text reaches it only
+// through the strict reader, and no package but this one calls it.
 package jcs
 
 import "github.com/truestamp/truestamp-cli/internal/strictjson"

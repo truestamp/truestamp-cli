@@ -54,10 +54,9 @@ func mustEncode(t *testing.T, v any) []byte {
 
 // Every pair of vectors/corpus/jcs/ (SPEC.md section 13.2): JCS of the
 // input's value is the output's bytes, and the output is its own JCS.
-// Mutants killed: sortedNames comparing UTF-8 bytes in place of UTF-16 code
-// units (utf16-order), appendString writing \u00xx in uppercase hex
-// (escapes), and numberText using strconv's 'g' format in place of
-// NumberToJSON (numbers, rfc8785-numbers).
+// Mutant killed: canonicalize returning json.Marshal's text with
+// json.Deterministic(true) and no Canonicalize, which orders names by their
+// UTF-8 octets (utf16-order).
 func TestEncode_CorpusJCS(t *testing.T) {
 	inputs, err := filepath.Glob(vectorcases.Path("corpus/jcs/*.input.json"))
 	if err != nil {
@@ -92,8 +91,9 @@ func TestEncode_CorpusJCS(t *testing.T) {
 
 // The worked example of SPEC.md section 6.3: JCS of its proof is its M,
 // proof_hash is SHA-256(0x50 || M), and the served document is the JCS of
-// its own value. Mutant killed: appendValue writing a space after the ','
-// between two members of an object.
+// its own value. Mutant killed: Encode canonicalizing with
+// jsontext.SpaceAfterComma(true) (a space after the ',' between two
+// members of an object).
 func TestEncode_WorkedExample(t *testing.T) {
 	_, value := parseFile(t, "worked-example.json")
 	example := value.(map[string]any)
@@ -231,8 +231,8 @@ func TestEncode_SamenessCasesReadToTheSignedJCS(t *testing.T) {
 
 // Every case whose SIGNATURE row passes carries a signature over JCS of its
 // parsed proof, and every sound proof is the JCS of its own value. Mutant
-// killed: sortedNames sorting by Go string order with names compared in
-// reverse.
+// killed: canonicalize returning json.Marshal's text with no Canonicalize
+// (members in Go's map order).
 func TestEncode_EverySignedCaseReadsToItsM(t *testing.T) {
 	cases, err := vectorcases.Load()
 	if err != nil {
@@ -282,8 +282,9 @@ func TestEncode_EverySignedCaseReadsToItsM(t *testing.T) {
 // is that form of its own value: the files under spec/ but the constructions
 // texts, the vectors' own files, the trace files, the corpus files but jcs/,
 // and the keyrings under negative/; and a constructions text is the JCS of
-// its value. Mutant killed: appendForm writing a member's name and value
-// with ":" and no space between them.
+// its value. Mutant killed: CanonicalForm without
+// jsontext.SpaceAfterColon(true), which Canonicalize turns off (no space
+// between a member's ":" and its value).
 func TestCanonicalForm_DataFiles(t *testing.T) {
 	var files []string
 	for _, name := range specdata.Names() {
@@ -346,7 +347,8 @@ func checkCanonical(t *testing.T, name string, data []byte, value any) {
 }
 
 // The canonical form of small values, written out. Mutant killed:
-// appendIndent writing one space per level.
+// CanonicalForm indenting with jsontext.WithIndent(" "), one space per
+// level.
 func TestCanonicalForm_Shape(t *testing.T) {
 	value := map[string]any{
 		"b": []any{strictjson.Number(1), map[string]any{}, []any{}},
@@ -366,7 +368,8 @@ func TestCanonicalForm_Shape(t *testing.T) {
 }
 
 // Every control character is escaped as RFC 8785 says, and nothing else
-// is. Mutant killed: appendString escaping 0x7f.
+// is. Mutant killed: Encode canonicalizing with jsontext.EscapeForJS(true),
+// which escapes U+2028 and U+2029.
 func TestEncode_StringEscapes(t *testing.T) {
 	short := map[byte]string{0x08: `\b`, '\t': `\t`, '\n': `\n`, 0x0c: `\f`, '\r': `\r`}
 	for c := range byte(0x20) {
@@ -389,8 +392,8 @@ func TestEncode_StringEscapes(t *testing.T) {
 }
 
 // Numbers are written as ECMAScript writes them; -0 is "0"; 1e21 is
-// "1e+21". Mutant killed: numberText writing math.Trunc'd integers with
-// FormatInt (1e21 would print as an integer).
+// "1e+21". Mutant killed: canonicalize returning json.Marshal's text with
+// no Canonicalize, which writes -0 as "-0".
 func TestEncode_Numbers(t *testing.T) {
 	for _, tc := range []struct {
 		n    float64
@@ -408,8 +411,9 @@ func TestEncode_Numbers(t *testing.T) {
 	}
 }
 
-// Encode refuses every value no parse gives. Mutant killed: numberText
-// without its refusal of an integer in J5's gap.
+// Encode refuses every value no parse gives. Mutants killed: inProfile
+// without its refusal of an integer in J5's gap, and inProfile accepting
+// every Go type (1 is written).
 func TestEncode_RefusesWhatNoParseGives(t *testing.T) {
 	for _, v := range []any{
 		1.5, 1, int64(1), "\xff", map[string]any{"\xff": nil}, []string{"a"}, map[string]string{},
