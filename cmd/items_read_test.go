@@ -218,7 +218,7 @@ func TestCLI_Items_List_ExposesCursorWithoutMax(t *testing.T) {
 }
 
 // TestCLI_Items_Update_SendsOnlyChangedAttributes is the safety property.
-// The server accepts exactly team_id, visibility and tags; sending an
+// The server accepts exactly visibility and tags; sending an
 // attribute the caller did not ask to change would be a silent write.
 func TestCLI_Items_Update_SendsOnlyChangedAttributes(t *testing.T) {
 	s := startItemsServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -291,14 +291,13 @@ func TestCLI_Items_Update_CannotReachAHashedField(t *testing.T) {
 }
 
 // TestCLI_Items_Update_NoOpIsRejectedClientSide: an update with nothing to
-// change must not become a request. This is also the regression for the
-// root --team collision: `items update <id> --team ""` is an ordinary way
-// to scope a request, and it used to be read as "move to team ”", which
-// reached the server and 403'd.
+// change must not become a request, and the root --team, which scopes a
+// request, is never a change: `items update <id> --team ""` is refused
+// as a no-op, naming the two flags that change something.
 func TestCLI_Items_Update_NoOpIsRejectedClientSide(t *testing.T) {
-	var calls int
+	var calls atomic.Int64
 	s := startItemsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		_, _ = w.Write([]byte(itemDoc(testItemID)))
 	})
 	_, stderr, exit := runCLI(t, "--base-url", s.URL, "--api-key", "k",
@@ -306,36 +305,33 @@ func TestCLI_Items_Update_NoOpIsRejectedClientSide(t *testing.T) {
 	if exit == 0 {
 		t.Fatal("an update with nothing to change should fail")
 	}
-	if calls != 0 {
-		t.Errorf("a no-op update must not reach the server, got %d requests", calls)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("a no-op update must not reach the server, got %d requests", n)
 	}
-	if !strings.Contains(stderr, "--to-team") {
-		t.Errorf("the error should point at --to-team, got %q", stderr)
+	if !strings.Contains(stderr, "nothing to update: pass --visibility or --tags") {
+		t.Errorf("the error should name --visibility and --tags, got %q", stderr)
+	}
+	if strings.Contains(stderr, "--to-team") {
+		t.Errorf("the error names --to-team, which items update does not take: %q", stderr)
 	}
 }
 
-// TestCLI_Items_Update_ToTeamIsSeparateFromRequestScope pins the fix: the
-// destination is --to-team, and the root --team keeps scoping the request.
-func TestCLI_Items_Update_ToTeamIsSeparateFromRequestScope(t *testing.T) {
+// TestCLI_Items_Update_HasNoToTeam: the team changes only through items
+// move, so `items update <id> --to-team x` is an unknown flag and sends
+// nothing. Mutant killed: --to-team put back on items update.
+func TestCLI_Items_Update_HasNoToTeam(t *testing.T) {
+	var calls atomic.Int64
 	s := startItemsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
 		_, _ = w.Write([]byte(itemDoc(testItemID)))
 	})
-	_, _, exit := runCLI(t, "--base-url", s.URL, "--api-key", "k",
-		"items", "update", testItemID, "--team", "scope-team", "--to-team", "019dbd00-0000-7000-8000-000000000002")
-	if exit != 0 {
-		t.Fatalf("exit=%d", exit)
+	_, stderr, exit := runCLI(t, "--base-url", s.URL, "--api-key", "k",
+		"items", "update", testItemID, "--to-team", "019dbd00-0000-7000-8000-000000000002")
+	if exit == 0 || !strings.Contains(stderr, "unknown flag: --to-team") {
+		t.Errorf("exit %d, stderr %q; want --to-team refused as an unknown flag", exit, stderr)
 	}
-	var sent struct {
-		Data struct {
-			Attributes map[string]any `json:"attributes"`
-		} `json:"data"`
-	}
-	_ = json.Unmarshal([]byte(s.body()), &sent)
-	if sent.Data.Attributes["team_id"] != "019dbd00-0000-7000-8000-000000000002" {
-		t.Errorf("--to-team should set the destination, got %v", sent.Data.Attributes)
-	}
-	if len(sent.Data.Attributes) != 1 {
-		t.Errorf("the request-scoping --team must not become an attribute, got %v", sent.Data.Attributes)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("an unknown flag must not reach the server, got %d requests", n)
 	}
 }
 

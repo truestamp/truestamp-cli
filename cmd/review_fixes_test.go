@@ -113,8 +113,9 @@ func TestItemsCreate_SilentPrintsNothing(t *testing.T) {
 // Mutants killed, one per row: --exit-code alone falling through to an
 // in-place upgrade; an extra positional argument dropped; a team name given
 // twice with one dropped; --type case-folded; an empty --visibility sent;
-// --to-team sent unchecked; --committed with --pending refused only after
-// the credential check; proofs get with no id printing help with exit 0.
+// items move's --to-team sent unchecked; --committed with --pending
+// refused only after the credential check; proofs get with no id printing
+// help with exit 0.
 func TestLocalRefusals(t *testing.T) {
 	url, requests := countingServer(t)
 	const id = "01a1ff38-e0b3-7503-a649-ab8188121763"
@@ -128,7 +129,7 @@ func TestLocalRefusals(t *testing.T) {
 		{append(api, "teams", "create", "Alpha", "--name", "Beta"), "give the team name once"},
 		{append(api, "proofs", "get", "--type", "BLOCK", id), "--type must be one of"},
 		{append(api, "items", "update", id, "--visibility", ""), "--visibility needs a value"},
-		{append(api, "items", "update", id, "--to-team", "not a team"), "is no team id"},
+		{append(api, "items", "move", id, "--to-team", "not a team"), "is no team id"},
 		{append(api, "items", "list", "--committed", "--pending"), "--committed and --pending are mutually exclusive"},
 		{append(api, "proofs", "get"), "accepts 1 arg"},
 	} {

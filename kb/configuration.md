@@ -64,9 +64,11 @@ Flags: `truestamp proofs get --help`. The proof is read from `GET /api/json/proo
 - `Details`: the subject's own detail page, `/items/<CODE>` for an item and `/entropy/<id>` or `/blocks/<id>` otherwise. Beacon proofs route to `/blocks/<id>`, because the hash-keyed `/beacons/<hash>` form needs the block hash; the beacon listing card uses that form, since it has the hash from the API.
 - `Verify`: the typed verify page, `/verify/<type>/<CODE>` for an item and `/verify/<type>/<id>` otherwise, as the `items create` card gives it.
 
-## items get and items update
+## items get, items update and items move
 
 Each takes an item by its UUIDv7 id, its item code or its `item_hash`, read as `proofs get` reads it. `items get` reads `GET /api/json/items/{ref}` by whichever is given, and the item the server answers with must carry the code or the whole `item_hash` given. `items update` sends `PATCH /api/json/items/{id}` by the UUIDv7 only: a code or an `item_hash` is first read with one GET, held to the same check, and the update is sent by the id that item gives.
+
+`items move <ref> --to-team <team>` sends `PATCH /api/json/items/{id}/move` by the UUIDv7 only, with the body `{"data":{"type":"item","id":"<id>","attributes":{"team_id":"<team>"}}}` and the `tenant` header naming the same team: the move runs in the destination, and the server answers with the item as it reads there. A UUIDv7 is sent with no GET. A code or an `item_hash` is first read with one GET, held to the same check, in the team in scope (the root `--team`, or the default team), because the server reads an item by code or hash only in the request's tenant; a 404 there says so and names `--team` and the UUIDv7 id. `--to-team` is required and must be a team's UUIDv7 id, checked before any request, and is sent in lowercase. The root `--team` never names the destination.
 
 ## Encode / Decode / JCS / Convert
 

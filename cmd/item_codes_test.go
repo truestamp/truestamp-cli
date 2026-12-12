@@ -296,11 +296,12 @@ func TestCLI_ItemsUpdate_ByCodePatchesTheItemsUUIDv7(t *testing.T) {
 // An answer to a code or an item_hash that is not the item named, one
 // whose item code or whole item_hash is another, or whose id is no
 // UUIDv7, is refused: items get exits 1 without rendering it, and items
-// update sends no PATCH. A no-op update sends nothing at all. Mutants
-// killed: the check of the answer removed (items update PATCHes the other
-// item, exit 0); the hash compared by its code (the answer whose hash
-// differs only past the code's 75 bits passes); the update's GET sent
-// before its no-op check (a request is recorded).
+// update and items move send no PATCH. A no-op update sends nothing at
+// all. Mutants killed: the check of the answer removed (items update
+// PATCHes the other item, exit 0); the move's checkItemRef call removed
+// (items move PATCHes the other item); the hash compared by its code (the
+// answer whose hash differs only past the code's 75 bits passes); the
+// update's GET sent before its no-op check (a request is recorded).
 func TestCLI_ItemsGetAndUpdate_RefuseAnAnswerOfAnotherItem(t *testing.T) {
 	nearHash := soundItemHash[:63] + "e"
 	for _, tc := range []struct {
@@ -315,13 +316,18 @@ func TestCLI_ItemsGetAndUpdate_RefuseAnAnswerOfAnotherItem(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, requests := itemRefServer(t, tc.answer)
-			for _, args := range [][]string{{"items", "get", tc.ref}, {"items", "update", tc.ref, "--visibility", "public"}} {
+			for _, args := range [][]string{
+				{"items", "get", tc.ref},
+				{"items", "update", tc.ref, "--visibility", "public"},
+				{"items", "move", tc.ref, "--to-team", moveToTeam},
+			} {
 				stdout, stderr, exit := runCLI(t, append([]string{"--base-url", url, "--api-key", "k"}, args...)...)
 				if exit != 1 || stdout != "" || stderr != tc.want+"\n" {
 					t.Errorf("%v: exit %d, stdout %q, stderr %q; want exit 1 and %q", args, exit, stdout, stderr, tc.want)
 				}
 			}
-			if got, want := requests(), []string{"GET /api/json/items/" + tc.ref, "GET /api/json/items/" + tc.ref}; !slices.Equal(got, want) {
+			get := "GET /api/json/items/" + tc.ref
+			if got, want := requests(), []string{get, get, get}; !slices.Equal(got, want) {
 				t.Errorf("requests %q, want %q", got, want)
 			}
 		})
@@ -637,7 +643,7 @@ func TestSchema_ItemCodeFieldsAreTheCommands(t *testing.T) {
 		}
 	}
 	text, err := exec.Command(binaryPath, "schema", "get", "item-code").CombinedOutput()
-	if want := "\n  taken by  items get, items update, proofs get\n"; err != nil || !strings.Contains(string(text), want) {
+	if want := "\n  taken by  items get, items move, items update, proofs get\n"; err != nil || !strings.Contains(string(text), want) {
 		t.Errorf("schema get item-code: %v; the text lacks %q:\n%s", err, want, text)
 	}
 	_, raw, _ := inspectJSON(t, soundItem())

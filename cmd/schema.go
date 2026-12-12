@@ -325,7 +325,7 @@ const (
 
 // itemCodeTakenBy are the commands that take an item code as an item's
 // reference, each besides its UUIDv7 id and its item_hash.
-var itemCodeTakenBy = []string{"items get", "items update", "proofs get"}
+var itemCodeTakenBy = []string{"items get", "items move", "items update", "proofs get"}
 
 // itemCodeFields is every place a command writes the item code.
 // TestSchema_ItemCodeFieldsAreTheCommands checks each command and each
@@ -334,6 +334,7 @@ var itemCodeFields = []itemCodeField{
 	{"items list", "--json: each item's item_code; text: the CODE column", itemCodeFromAPI},
 	{"items get", "--json: item_code; text: the Item code row, and the Details URL", itemCodeFromAPI},
 	{"items update", "--json: item_code; text: the Item code row, and the Details URL", itemCodeFromAPI},
+	{"items move", "--json: item_code; text: the Item code row, and the Details URL", itemCodeFromAPI},
 	{"items create", "--json: item_code; text: the Item code row, and the Details and Verify URLs", itemCodeFromAPI},
 	{"console", "the Item code row of a new item's card", itemCodeFromAPI},
 	{"proofs get", "the <CODE>.proof.json name of --to-file; the receipt's Item code row, and its Details and Verify URLs", itemCodeFromRecomputed},

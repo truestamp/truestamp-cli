@@ -220,7 +220,7 @@ func TestCommitted_OnlyForCommittedState(t *testing.T) {
 }
 
 // TestUpdate_SendsOnlyWhatChanged is the safety property. The server
-// accepts exactly team_id, visibility and tags; anything else the caller
+// accepts exactly visibility and tags; anything else the caller
 // did not ask for would be a silent write.
 func TestUpdate_SendsOnlyWhatChanged(t *testing.T) {
 	apiURL, rec := serveItems(t, oneItem)
@@ -255,8 +255,8 @@ func TestUpdate_EmptyIsRejectedBeforeSending(t *testing.T) {
 	if err == nil {
 		t.Fatal("an update with nothing to change should fail")
 	}
-	if !strings.Contains(err.Error(), "--to-team") {
-		t.Errorf("the error should name the flags, got %q", err)
+	if err.Error() != "nothing to update: pass --visibility or --tags" {
+		t.Errorf("the error should name the two flags, got %q", err)
 	}
 	if called {
 		t.Error("a no-op update must not reach the server")
@@ -264,15 +264,19 @@ func TestUpdate_EmptyIsRejectedBeforeSending(t *testing.T) {
 }
 
 // TestUpdateOptions_EmptyDistinguishesUnsetFromZero: a pointer to an
-// empty string is a request to set it empty, not an absence. Collapsing
-// the two is how `--team ""` became "move to team ”".
+// empty value is a request to set it empty, not an absence: `--tags ""`
+// clears the item's tags.
 func TestUpdateOptions_EmptyDistinguishesUnsetFromZero(t *testing.T) {
 	if !(UpdateOptions{}).Empty() {
 		t.Error("no fields set should be Empty")
 	}
 	blank := ""
-	if (UpdateOptions{TeamID: &blank}).Empty() {
+	if (UpdateOptions{Visibility: &blank}).Empty() {
 		t.Error("a pointer to an empty string is a deliberate value, not an absence")
+	}
+	var none []string
+	if (UpdateOptions{Tags: &none}).Empty() {
+		t.Error("a pointer to an empty tag list is a deliberate value, not an absence")
 	}
 }
 

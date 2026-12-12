@@ -121,6 +121,13 @@ domain verb is only reachable when the operation is not a field write.
 This is the tiebreak that produces `webhooks update <id> --enabled=false` rather than
 `webhooks disable`.
 
+`items move` is a domain verb, not `items update --to-team`, because moving an item is not a field
+write: the server exposes it as its own action and route (`:move_to_team`, `PATCH /items/:id/move`)
+with its own authorization (the item's owner, with write access in both teams), and its request runs
+in the destination team, not in the team in scope. `PATCH /items/:id` does not accept `team_id`. The
+verb passes R5's tests: no read verb plus a flag expresses it, it names the purpose, it uses the
+project's vocabulary, and no other group owns it.
+
 ### R7: Derived artifacts get their own group, never a verb on the source noun
 
 A proof is derived from an item, block, beacon, or entropy observation. It lives in `proofs`
@@ -192,7 +199,7 @@ A command run with `--json` that fails prints exactly one object on stdout and n
 stderr (a warning about an unknown `config.toml` key aside, see `kb/configuration.md`):
 `{"code", "message"}`, plus `"http_status"` when an HTTP refusal caused the failure, plus the
 members a few failures carry (`items create`'s `claims_reasons`, `other_errors` and `retryable`,
-the `sub_reason` of a `malformed_json` input). The message is redacted as log lines are
+`items move`'s `server_code` and `retryable`, the `sub_reason` of a `malformed_json` input). The message is redacted as log lines are
 (`internal/redact`), since stdout is the stream logs and CI artifacts keep. Under `--silent` it
 prints nothing.
 
@@ -392,6 +399,7 @@ A dash carries its reason. Cells marked **deferred** are designed but not built;
 | `genesis` | not a chain | not a chain | `blocks genesis` | chain lives in `blocks` | captured, not chained | visible in `list` | not a chain |
 | `create` | `items create` | `get` generates it | Truestamp writes the chain | Truestamp writes the chain | Truestamp captures them | Truestamp rotates keys | `teams create` |
 | `update` | `items update` | regenerate via `get` | append-only | append-only | append-only | append-only | deferred, no route |
+| `move` | `items move` (domain verb, R6) | follows its item | chain history | chain history | captured, not owned | Truestamp's | not movable |
 | `delete` | R4, committed | nothing stored | R4, chain history | R4, chain history | R4, committed | R4, retired not removed | deferred, no route |
 | `pull` | no local mirror | `get` writes one proof | deferred | mirror lives in `blocks` | no local mirror | `pin` stores the keyring | no local mirror |
 | `verify` | verify its proof | root `verify` does this | deferred | verify its proof | verify its proof | via `blocks verify` | nothing to verify |
@@ -416,7 +424,7 @@ truestamp
 │   └── inspect [file|url|-]     --file --url --json --silent
 │
 ├── Truestamp resources
-│   ├── items                    "Create, list, and update timestamped items"
+│   ├── items                    "Create, list, update, and move timestamped items"
 │   │   ├── list                 --limit --after --before --oldest-first --max --count
 │   │   │                        --committed --pending --json --silent
 │   │   ├── get <id|code|hash>   --json --silent
@@ -424,7 +432,8 @@ truestamp
 │   │   │                        -n/--name --data-hash --hash-type -d/--description --url
 │   │   │                        --timestamp --metadata --location -v/--visibility --tags
 │   │   │                        --json --silent
-│   │   └── update <id|code|hash> --to-team --visibility --tags --json --silent
+│   │   ├── update <id|code|hash> --visibility --tags --json --silent
+│   │   └── move <id|code|hash>  --to-team --json --silent
 │   │
 │   ├── proofs                   "Get proofs"
 │   │   └── get <id|code|hash>   --type item|block|beacon|entropy_nist|entropy_stellar|
@@ -508,12 +517,12 @@ deliberately.
 
 ## Notes that constrain implementation
 
-### `items update` is safe, and moves teams
+### `items update` is safe; `items move` moves teams
 
-`PATCH /items/:id` routes to the Ash `:update` action, which is `accept [:team_id, :visibility,
-:tags]`, the attributes "considered mutable and not included in the item's hash". `name` and
-`description` live inside `claims` and are immutable. So `items update` cannot touch a hashed field,
-and it gains a third capability worth surfacing: moving an item to a different team.
+`PATCH /items/:id` routes to the Ash `:update` action, which is `accept [:visibility, :tags]`, the
+attributes "considered mutable and not included in the item's hash". `name` and `description` live
+inside `claims` and are immutable. So `items update` cannot touch a hashed field, and it does not
+change the item's team: that is `items move`, below.
 
 The PATCH finds its item through `:read_by_id`, which names an item by its UUIDv7 id alone, so
 `items update` sends it by the UUIDv7 only. It takes an item by its UUIDv7, its item code or its
@@ -522,6 +531,20 @@ SPEC.md section 3.9 lets it be typed and is sent in its one spelling. A code or 
 first read with one `GET /items/{ref}`, the item answered must carry that code or that whole
 `item_hash`, and the PATCH is then sent by the id that item gives. `items get` reads by whichever is given, with the same
 check.
+
+`items move <ref> --to-team <team>` sends `PATCH /items/{id}/move` (the server's `:move_to_team`,
+which finds the item through `:read_own_for_move`, among the caller's own items in any of their
+teams) with the body `{"data":{"type":"item","id":"<id>","attributes":{"team_id":"<team>"}}}` and
+the `tenant` header naming the same team. The tenant is the DESTINATION: the server answers with the
+item read in the request's tenant, so the two must agree. The root `--team` is never the
+destination; it scopes only the GET that resolves an item code or an `item_hash`, which the server
+reads only in the request's tenant, so a move by code or hash needs the team the item is in now in
+scope, and a 404 on that GET says so. A UUIDv7 is sent with no GET. The refusals are explained by
+`explainMoveError`: a refused tenant names `--to-team` (`team_not_accessible`), another 403 names the
+write access a move needs (`forbidden`), a 404 on the PATCH says the item is not the caller's to move
+(`not_found`), and a 400 or 409 whose code begins `item_move_` is `item_move_refused` under `--json`,
+with the server's code as `server_code` and `retryable` true only for `item_move_conflict`; nothing
+is moved then.
 
 ### `proofs get` may resolve its own subject type
 
@@ -682,7 +705,7 @@ discussion before implementation.
 | `blocks pull`, `blocks verify` | The local-store design (`--store`, resumable keyset paging, the chain walk) needs its own pass, including whether `verify` gains `--chain <store>` so a proof's `/witnesses/block` can be linked to its `/block` through a chain you mirrored (a proof carries no blocks between them, SPEC.md section 3.2). |
 | `keys events` | Key events live in the block `metadata` that `blocks pull` mirrors, so this is a **local** scan once the chain is on disk, and a local scan is the only form worth trusting, since the point is surfacing `emergency_rotation`. Follows `blocks pull`. |
 | `proofs list` | There is no proof table; a proof is served from `GET /api/json/proof/raw/{type}/{id}`, and the CLI stores none. It becomes honest when a local proof store exists, at which point it is a *local* listing and its help must say so in its first line. |
-| Item retirement | The server has `:redact`, `:unredact`, `:schedule_deletion`, `:cancel_deletion`, `:expedite_deletion`, `:hard_delete`, `:destroy_uncommitted` and a state machine, all reachable only from the LiveView UI. Needs server routes **and** a verb decision: R6 says that if retirement is reachable through the existing PATCH it is `items update --<field>`, not a domain verb. |
+| Item retirement | The server has `:redact`, `:unredact`, `:schedule_deletion`, `:cancel_deletion`, `:expedite_deletion`, `:hard_delete`, `:destroy_uncommitted` and a state machine, all reachable only from the LiveView UI. Needs server routes **and** a verb decision: R6 says that if retirement is reachable through the existing PATCH it is `items update --<field>`, not a domain verb; if the server exposes it as its own action and route with its own authorization, as it does the move (`items move`), it is a domain verb. |
 | `teams update`, `teams delete` | No `PATCH /teams/:id` and no delete route exist. |
 | Block read-route optimizations | `get_current_head`, `get_genesis_block`, and `get_blocks_by_hash` all exist server-side with code interfaces, but `blockchain.ex` routes only `:read` (get by id) and `:list_paginated` (the index: keyset paging, 25 rows by default, clamped to 250). The payoff is a **guarded** by-hash route, not a call-count saving. |
 

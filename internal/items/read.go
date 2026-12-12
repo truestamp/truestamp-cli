@@ -223,23 +223,23 @@ func includedBlockState(body []byte) string {
 
 // UpdateOptions carries the mutable attributes.
 //
-// The server's :update action is `accept [:team_id, :visibility, :tags]`,
-// described there as "considered mutable and not included in the item's
-// hash". name and description live inside claims and are immutable, so
-// there is deliberately no way to reach a hashed field from here.
+// The server's :update action is `accept [:visibility, :tags]`, described
+// there as "considered mutable and not included in the item's hash". name
+// and description live inside claims and are immutable, so there is
+// deliberately no way to reach a hashed field from here. The item's team
+// changes only through its own route (Move).
 type UpdateOptions struct {
 	Visibility *string
 	Tags       *[]string
-	TeamID     *string
 }
 
 // Empty reports whether the caller asked for no change at all.
 func (o UpdateOptions) Empty() bool {
-	return o.Visibility == nil && o.Tags == nil && o.TeamID == nil
+	return o.Visibility == nil && o.Tags == nil
 }
 
 // ErrNothingToUpdate is an update that asks for no change.
-var ErrNothingToUpdate = errors.New("nothing to update: pass --visibility, --tags or --to-team")
+var ErrNothingToUpdate = errors.New("nothing to update: pass --visibility or --tags")
 
 // Update patches an item's mutable attributes. id is the item's UUIDv7
 // id: the app's update route (PATCH /items/:id, read through :read_by_id)
@@ -254,9 +254,6 @@ func Update(ctx context.Context, apiURL, team, id string, opts UpdateOptions) (*
 	}
 	if opts.Tags != nil {
 		attrs["tags"] = *opts.Tags
-	}
-	if opts.TeamID != nil {
-		attrs["team_id"] = *opts.TeamID
 	}
 	payload := map[string]any{
 		"data": map[string]any{
