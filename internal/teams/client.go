@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package teams is a thin client for the Truestamp Teams + Memberships
-// JSON:API surfaces (GET /api/json/teams, /api/json/memberships). It
+// JSON:API surfaces (GET /api/json/teams, /api/json/memberships/mine). It
 // exposes the small subset of operations the CLI needs to discover a
 // user's team memberships and validate that a configured team is
 // accessible.
 //
-// The membership read policy on the server side filters to the actor's
-// own memberships, so `ListMyMemberships` returns "the teams I'm a
-// member of" with no extra filtering. See
-// truestamp-v2/lib/truestamp/teams/membership.ex policy block.
+// `GET /api/json/memberships/mine` is the server's `:mine` read, which
+// filters to the actor's own memberships, so `ListMyMemberships` returns
+// "the teams I'm a member of", with the actor's own role in each. See
+// truestamp-v2/lib/truestamp/teams/membership.ex.
 package teams
 
 import (
@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
 	"strings"
 
 	"github.com/truestamp/truestamp-cli/internal/jsonapi"
@@ -32,19 +31,24 @@ type Team struct {
 	Name           string `json:"name"`
 	Personal       bool   `json:"personal"`
 	OwnershipModel string `json:"ownership_model"`
-	CreatedAt      string `json:"inserted_at"`
+	CreatedAt      string `json:"inserted_at,omitzero"`
 }
 
-// Membership pairs a user's role with the team it applies to. Team
-// is populated from a parallel `GET /teams` call, joined client-side
-// (see ListMyMemberships). JSON tags are snake_case to match the
-// shape of every other --json surface in the CLI; without explicit
-// tags the Go field names ("ID", "TeamID") would leak.
+// Membership pairs the actor's role with the team it applies to. Team
+// is filled from the row's own team_name, team_personal and
+// team_ownership_model; a membership row carries no team inserted_at, so
+// Team.CreatedAt is empty here. CanSubmit says whether the role may
+// submit items in the team, and WebDefault whether it is the actor's
+// default team in the web app. JSON tags are snake_case to match the
+// shape of every other --json surface in the CLI; without explicit tags
+// the Go field names ("ID", "TeamID") would leak.
 type Membership struct {
-	ID     string `json:"id"`
-	TeamID string `json:"team_id"`
-	Role   string `json:"role"` // "team_owner" | "team_admin" | "team_member" | "team_viewer"
-	Team   *Team  `json:"team,omitzero"`
+	ID         string `json:"id"`
+	TeamID     string `json:"team_id"`
+	Role       string `json:"role"` // "team_owner" | "team_admin" | "team_member" | "team_viewer"
+	CanSubmit  bool   `json:"can_submit"`
+	WebDefault bool   `json:"web_default"`
+	Team       *Team  `json:"team,omitzero"`
 }
 
 // Errors surfaced by the client. CLI layers may errors.Is these to pick
@@ -87,131 +91,27 @@ var (
 	ErrOwnershipNotEntitled = errors.New("ownership model not entitled")
 )
 
-// ListMyMemberships returns one Membership row per team the
-// authenticated actor has access to, with that actor's role on the team.
-//
-// The implementation is keyed on `GET /teams` (source of truth for
-// "teams I can read", per the server-side `relates_to_actor_via(:members)`
-// READ policy) rather than `/memberships` because:
-//
-//  1. `/memberships` can return rows whose team_id no longer exists
-//     (orphaned dev seed data, mid-cascade-delete races).
-//  2. Under admin bypass policies, `/memberships` may return
-//     memberships from other users that the actor doesn't actually
-//     hold. Keying on the team list ensures every returned row
-//     represents a team the actor can actually read.
-//  3. `?include=team` on the memberships endpoint is unreliable,
-//     the included array is sparse for reasons we haven't fully
-//     diagnosed (possibly Ash's per-response include limits or
-//     relationship-load authorization filtering).
-//
-// Roles are joined from a parallel `/memberships` request and
-// deduplicated by team_id (when multiple memberships exist for the
-// same team, e.g. different users on the same team under admin
-// bypass, we take the first match deterministically).
-//
-// Both endpoints walk `links.next` so users with many memberships
-// or teams aren't silently truncated by the server's default page size.
+// myMembershipsPath is the server's `:mine` read on Membership: the
+// actor's own memberships, one per team, each carrying its team's name,
+// personal flag and ownership model, the actor's role, can_submit and
+// web_default. The route is filtered to the actor's own rows whatever
+// policies would admit, so other members' rows of a shared team never
+// reach the CLI.
+const myMembershipsPath = "/memberships/mine"
+
+// ListMyMemberships returns the authenticated actor's own memberships,
+// one per team, in the server's order (the personal team first, then by
+// team name). Each row carries the actor's role and the team's name,
+// personal flag and ownership model. The route is unpaginated; a
+// `links.next`, if the server ever sends one, is walked.
 func ListMyMemberships(ctx context.Context, cfg Config) ([]Membership, error) {
-	teamsByID, err := listReadableTeams(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	memberships, err := listMembershipsRaw(ctx, cfg)
-	if err != nil {
-		// Soft-fail the role lookup: return one row per team with an
-		// empty role so the user still sees their teams. Better than
-		// erroring the whole listing on a transient /memberships
-		// outage.
-		return teamsToMembershipsNoRole(teamsByID), nil
-	}
-
-	// Build team_id → first matching membership lookup.
-	roleByTeam := make(map[string]string, len(memberships))
-	memIDByTeam := make(map[string]string, len(memberships))
-	for _, m := range memberships {
-		if _, seen := roleByTeam[m.TeamID]; seen {
-			continue
-		}
-		if _, valid := teamsByID[m.TeamID]; !valid {
-			// Drop memberships whose team isn't readable, these are
-			// either orphaned (team deleted) or admin-bypass leakage
-			// from other users' teams. The team list is the source
-			// of truth.
-			continue
-		}
-		roleByTeam[m.TeamID] = m.Role
-		memIDByTeam[m.TeamID] = m.ID
-	}
-
-	out := make([]Membership, 0, len(teamsByID))
-	for id, t := range teamsByID {
-		out = append(out, Membership{
-			ID:     memIDByTeam[id],
-			TeamID: id,
-			Role:   roleByTeam[id],
-			Team:   t,
-		})
-	}
-	// Sort by team id so callers see a stable order, the map
-	// iteration above is non-deterministic. The CLI's own renderers
-	// sort by privilege rank afterwards; this just gives JSON
-	// output and tests a reproducible baseline.
-	sort.Slice(out, func(i, j int) bool { return out[i].TeamID < out[j].TeamID })
-	return out, nil
-}
-
-// teamsToMembershipsNoRole is the soft-fail fallback when the
-// /memberships endpoint is unreachable but /teams succeeded. Returns
-// one row per team with empty Role, sorted by team id for stable
-// callers.
-func teamsToMembershipsNoRole(teamsByID map[string]*Team) []Membership {
-	out := make([]Membership, 0, len(teamsByID))
-	for id, t := range teamsByID {
-		out = append(out, Membership{TeamID: id, Team: t})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TeamID < out[j].TeamID })
-	return out
-}
-
-// listMembershipsRaw walks the `/memberships` paginated endpoint and
-// returns every page concatenated. No include, see the note on
-// ListMyMemberships for why.
-func listMembershipsRaw(ctx context.Context, cfg Config) ([]Membership, error) {
-	pageSize := 200
-	path := fmt.Sprintf("/memberships?fields[membership]=role,team_id&page[limit]=%d", pageSize)
-	var out []Membership
-	if err := walkPages(ctx, cfg, path, func(body []byte) (string, error) {
+	out := make([]Membership, 0)
+	if err := walkPages(ctx, cfg, myMembershipsPath, func(body []byte) (string, error) {
 		batch, next, err := parseMembershipsPage(body)
 		if err != nil {
 			return "", err
 		}
 		out = append(out, batch...)
-		return next, nil
-	}); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// listReadableTeams walks the `/teams` paginated endpoint and returns
-// a map keyed by team id, ready for client-side joining onto
-// memberships. The team READ policy on the server filters this to
-// teams the actor is a member of, so for a normal user this is
-// exactly the set of teams they need.
-func listReadableTeams(ctx context.Context, cfg Config) (map[string]*Team, error) {
-	pageSize := 200
-	path := fmt.Sprintf("/teams?fields[team]=name,personal,ownership_model,inserted_at&page[limit]=%d", pageSize)
-	out := make(map[string]*Team)
-	if err := walkPages(ctx, cfg, path, func(body []byte) (string, error) {
-		batch, next, err := parseTeamsPage(body)
-		if err != nil {
-			return "", err
-		}
-		for _, t := range batch {
-			out[t.ID] = t
-		}
 		return next, nil
 	}); err != nil {
 		return nil, err
@@ -259,8 +159,10 @@ func stripAPIBase(apiURL, full string) string {
 	return full
 }
 
-// parseMembershipsPage decodes one page of memberships plus the
-// `links.next` cursor. Used by the pagination walker.
+// parseMembershipsPage decodes one page of `GET /memberships/mine` plus
+// the `links.next` cursor. The team's attributes come from the row's own
+// calculations (team_name, team_personal, team_ownership_model), so no
+// second read and no `include` is needed.
 func parseMembershipsPage(body []byte) ([]Membership, string, error) {
 	var doc struct {
 		Data  []jsonAPIResource `json:"data"`
@@ -282,36 +184,21 @@ func parseMembershipsPage(body []byte) ([]Membership, string, error) {
 				teamID = rel.Data.ID
 			}
 		}
+		name, _ := decodeStringAttr(r.Attributes, "team_name")
+		ownership, _ := decodeStringAttr(r.Attributes, "team_ownership_model")
 		out = append(out, Membership{
-			ID:     r.ID,
-			TeamID: teamID,
-			Role:   role,
+			ID:         r.ID,
+			TeamID:     teamID,
+			Role:       role,
+			CanSubmit:  decodeBoolAttr(r.Attributes, "can_submit"),
+			WebDefault: decodeBoolAttr(r.Attributes, "web_default"),
+			Team: &Team{
+				ID:             teamID,
+				Name:           name,
+				Personal:       decodeBoolAttr(r.Attributes, "team_personal"),
+				OwnershipModel: ownership,
+			},
 		})
-	}
-	return out, doc.Links.Next, nil
-}
-
-// parseTeamsPage decodes one page of teams plus the `links.next`
-// cursor.
-func parseTeamsPage(body []byte) ([]*Team, string, error) {
-	var doc struct {
-		Data  []jsonAPIResource `json:"data"`
-		Links jsonAPILinks      `json:"links"`
-	}
-	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, "", fmt.Errorf("parsing teams page: %w", err)
-	}
-	out := make([]*Team, 0, len(doc.Data))
-	for i := range doc.Data {
-		r := &doc.Data[i]
-		if r.Type != "team" {
-			continue
-		}
-		t, err := teamFromResource(r)
-		if err != nil {
-			return nil, "", fmt.Errorf("team %s: %w", r.ID, err)
-		}
-		out = append(out, t)
 	}
 	return out, doc.Links.Next, nil
 }
@@ -509,17 +396,6 @@ type jsonAPIResourceID struct {
 	ID   string `json:"id"`
 }
 
-// parseMembershipsWithIncluded is retained as a thin alias over
-// parseMembershipsPage so the fuzz corpus and the legacy
-// AttributeFallbackForTeamID test keep covering the parser. The
-// production data path now goes through parseMembershipsPage +
-// parseTeamsPage; this function ignores `included` because the
-// production code no longer requests it.
-func parseMembershipsWithIncluded(body []byte) ([]Membership, error) {
-	out, _, err := parseMembershipsPage(body)
-	return out, err
-}
-
 func parseTeam(body []byte) (*Team, error) {
 	var single jsonAPISingle
 	if err := json.Unmarshal(body, &single); err != nil {
@@ -536,19 +412,23 @@ func teamFromResource(r *jsonAPIResource) (*Team, error) {
 	createdAt, _ := decodeStringAttr(r.Attributes, "inserted_at")
 	ownership, _ := decodeStringAttr(r.Attributes, "ownership_model")
 
-	var personal bool
-	if raw, ok := r.Attributes["personal"]; ok {
-		// Tolerate both bool and null; default false.
-		_ = json.Unmarshal(raw, &personal)
-	}
-
 	return &Team{
 		ID:             r.ID,
 		Name:           name,
-		Personal:       personal,
+		Personal:       decodeBoolAttr(r.Attributes, "personal"),
 		OwnershipModel: ownership,
 		CreatedAt:      createdAt,
 	}, nil
+}
+
+// decodeBoolAttr reads a boolean attribute, tolerating a missing key,
+// null or a non-boolean value, each of which reads as false.
+func decodeBoolAttr(m map[string]jsontext.Value, key string) bool {
+	var b bool
+	if raw, ok := m[key]; ok {
+		_ = json.Unmarshal(raw, &b)
+	}
+	return b
 }
 
 func decodeStringAttr(m map[string]jsontext.Value, key string) (string, error) {

@@ -5,22 +5,23 @@ package teams
 
 import "testing"
 
-// FuzzParseMemberships exercises the JSON:API memberships+included
-// parser against garbage bytes. Must never panic and must reject
-// malformed responses with an ordinary error. Pins the teams
-// package to the repo's fuzz coverage requirement (kb/architecture.md
-// "Fuzz coverage on every parser").
+// FuzzParseMemberships exercises the `GET /memberships/mine` page parser
+// against garbage bytes. Must never panic and must reject malformed
+// responses with an ordinary error. Pins the teams package to the repo's
+// fuzz coverage requirement (kb/architecture.md "Fuzz coverage on every
+// parser").
 func FuzzParseMemberships(f *testing.F) {
-	f.Add([]byte(jsonAPIMembershipsBody))
+	f.Add([]byte(jsonAPIMyMembershipsBody))
 	f.Add([]byte(`{"data":[]}`))
-	f.Add([]byte(`{"data":[],"included":[]}`))
+	f.Add([]byte(`{"data":[],"links":{"next":null}}`))
 	f.Add([]byte(`{"data":[{"type":"other","id":"x"}]}`))
 	f.Add([]byte(`{"data":[{"type":"membership","id":"x","attributes":null}]}`))
+	f.Add([]byte(`{"data":[{"type":"membership","id":"x","attributes":{"team_personal":"yes","can_submit":1}}]}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`null`))
 	f.Add([]byte(`[`))
 	f.Fuzz(func(_ *testing.T, data []byte) {
-		_, _ = parseMembershipsWithIncluded(data)
+		_, _, _ = parseMembershipsPage(data)
 	})
 }
 

@@ -20,6 +20,9 @@ var teamsListCmd = &cobra.Command{
 	Short: "Show all teams you're a member of",
 	Long: `List the teams you're a member of, with your role in each. The active
 team (the one stored under 'team' in config.toml) is marked with a star.
+With --json, each membership also carries can_submit (whether your role
+may submit items in the team) and web_default (whether it is your
+default team in the web app).
 
 Examples:
   truestamp teams list
@@ -87,9 +90,8 @@ func runTeamList(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// teamDisplayName returns the team's name (or the team id when name
-// isn't available, happens when ?include=team didn't return the
-// expected attributes).
+// teamDisplayName returns the team's name, or the team id when the
+// membership row carried no team name.
 func teamDisplayName(m teams.Membership) string {
 	if m.Team != nil && m.Team.Name != "" {
 		return m.Team.Name
