@@ -36,47 +36,24 @@ const (
 	memberRoleAdmin = "team_admin"
 )
 
-// jsonAPIMembershipsBody mirrors the real `GET /memberships` response
-// shape from a live Ash JSON:API server: `team_id` lives in
-// `attributes`, the `relationships.team.data` block exists but is
-// nullable. Note we deliberately do NOT request `?include=team` so
-// `included` is absent; the CLI joins teams from a parallel /teams
-// fetch.
-const jsonAPIMembershipsBody = `{
+// jsonAPIMyMembershipsBody mirrors the server's `GET /memberships/mine`
+// response: the actor's own rows only, personal team first, each with its
+// team's name, personal flag and ownership model and the actor's
+// can_submit and web_default as attributes (the route's default_fields).
+const jsonAPIMyMembershipsBody = `{
   "data": [
     {
       "type": "membership",
       "id": "` + personalMID + `",
-      "attributes": {"role": "team_owner", "team_id": "` + personalTeamID + `", "user_id": "u-1", "inserted_at": "2026-04-29T01:02:03Z", "updated_at": "2026-04-29T01:02:03Z"},
-      "relationships": {"team": {"data": {"type": "team", "id": "` + personalTeamID + `"}}, "user": {"data": null}}
+      "attributes": {"role": "team_owner", "team_id": "` + personalTeamID + `", "team_name": "Personal", "team_personal": true, "team_ownership_model": "creator_retains", "can_submit": true, "web_default": false}
     },
     {
       "type": "membership",
       "id": "` + otherMID + `",
-      "attributes": {"role": "team_admin", "team_id": "` + otherTeamID + `", "user_id": "u-1", "inserted_at": "2026-04-30T01:02:03Z", "updated_at": "2026-04-30T01:02:03Z"},
-      "relationships": {"team": {"data": null}, "user": {"data": null}}
+      "attributes": {"role": "team_admin", "team_id": "` + otherTeamID + `", "team_name": "Engineering", "team_personal": false, "team_ownership_model": "team_retains", "can_submit": true, "web_default": true}
     }
   ],
-  "links": {"next": null, "self": "..."}
-}`
-
-// jsonAPITeamsListBody mirrors the real `GET /teams` response, the
-// flat list of teams the actor can read. The CLI joins this onto
-// memberships client-side.
-const jsonAPITeamsListBody = `{
-  "data": [
-    {
-      "type": "team",
-      "id": "` + personalTeamID + `",
-      "attributes": {"name": "Personal", "personal": true, "ownership_model": "creator_retains", "inserted_at": "2026-04-29T01:02:03Z"}
-    },
-    {
-      "type": "team",
-      "id": "` + otherTeamID + `",
-      "attributes": {"name": "Engineering", "personal": false, "ownership_model": "creator_retains", "inserted_at": "2026-04-30T01:02:03Z"}
-    }
-  ],
-  "links": {"next": null}
+  "links": {"self": "..."}
 }`
 
 const jsonAPISingleTeamBody = `{
@@ -93,41 +70,32 @@ func newServer(t *testing.T, fn http.HandlerFunc) (Config, func()) {
 	return Config{APIURL: srv.URL}, srv.Close
 }
 
-// twoEndpointMux serves both /memberships and /teams against the
-// supplied bodies. Mirrors the real-server pattern where the CLI
-// makes two parallel requests and joins client-side.
-func twoEndpointMux(t *testing.T, membershipsBody, teamsBody string) (Config, func()) {
+// myMembershipsServer serves `/memberships/mine` with body and fails the
+// test on any other path: the listing is one read, with no join against
+// `/teams` or `/memberships`.
+func myMembershipsServer(t *testing.T, body string) (Config, func()) {
 	t.Helper()
-	mux := http.NewServeMux()
-	mux.HandleFunc("/memberships", func(w http.ResponseWriter, r *http.Request) {
+	return newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/memberships/mine" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer test-key" {
-			t.Errorf("missing Bearer header on /memberships: %q", r.Header.Get("Authorization"))
+			t.Errorf("missing Bearer header: %q", r.Header.Get("Authorization"))
 		}
 		if r.Header.Get("Accept") != "application/vnd.api+json" {
 			t.Errorf("wrong Accept header: %q", r.Header.Get("Accept"))
 		}
-		// Critical regression: the CLI must NOT send ?include=team,
-		// it's unreliable on real servers because the included array
-		// is sparse. Instead, joining is done client-side via the
-		// parallel /teams call. Pin that here so a future
-		// "optimization" doesn't reintroduce the include.
-		if strings.Contains(r.URL.RawQuery, "include=team") {
-			t.Errorf("CLI must not send ?include=team on /memberships; got %q", r.URL.RawQuery)
+		if strings.Contains(r.URL.RawQuery, "include=") {
+			t.Errorf("the listing needs no include; got %q", r.URL.RawQuery)
 		}
-		_, _ = w.Write([]byte(membershipsBody))
+		_, _ = w.Write([]byte(body))
 	})
-	mux.HandleFunc("/teams", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer test-key" {
-			t.Errorf("missing Bearer header on /teams: %q", r.Header.Get("Authorization"))
-		}
-		_, _ = w.Write([]byte(teamsBody))
-	})
-	srv := httptest.NewServer(mux)
-	return Config{APIURL: srv.URL}, srv.Close
 }
 
 func TestListMyMemberships_HappyPath(t *testing.T) {
-	cfg, stop := twoEndpointMux(t, jsonAPIMembershipsBody, jsonAPITeamsListBody)
+	cfg, stop := myMembershipsServer(t, jsonAPIMyMembershipsBody)
 	defer stop()
 
 	got, err := ListMyMemberships(context.Background(), cfg)
@@ -139,16 +107,19 @@ func TestListMyMemberships_HappyPath(t *testing.T) {
 	}
 
 	personal := got[0]
-	if personal.TeamID != personalTeamID {
-		t.Errorf("personal team_id = %q, want %q", personal.TeamID, personalTeamID)
+	if personal.ID != personalMID || personal.TeamID != personalTeamID {
+		t.Errorf("personal ids = %q / %q", personal.ID, personal.TeamID)
 	}
 	if personal.Role != memberRoleOwner {
 		t.Errorf("personal role = %q, want %q", personal.Role, memberRoleOwner)
 	}
-	if personal.Team == nil {
-		t.Fatal("personal team not joined from /teams")
+	if !personal.CanSubmit || personal.WebDefault {
+		t.Errorf("personal can_submit / web_default = %v / %v, want true / false", personal.CanSubmit, personal.WebDefault)
 	}
-	if personal.Team.Name != "Personal" || !personal.Team.Personal {
+	if personal.Team == nil {
+		t.Fatal("personal team not filled from the row")
+	}
+	if personal.Team.ID != personalTeamID || personal.Team.Name != "Personal" || !personal.Team.Personal || personal.Team.OwnershipModel != "creator_retains" {
 		t.Errorf("personal team attrs wrong: %+v", personal.Team)
 	}
 
@@ -156,146 +127,150 @@ func TestListMyMemberships_HappyPath(t *testing.T) {
 	if other.Role != memberRoleAdmin {
 		t.Errorf("other role = %q, want %q", other.Role, memberRoleAdmin)
 	}
-	if other.Team == nil || other.Team.Name != "Engineering" || other.Team.Personal {
+	if !other.WebDefault {
+		t.Error("other team should be the web default")
+	}
+	if other.Team == nil || other.Team.Name != "Engineering" || other.Team.Personal || other.Team.OwnershipModel != "team_retains" {
 		t.Errorf("other team attrs wrong: %+v", other.Team)
 	}
 }
 
-// TestListMyMemberships_KeyedOnTeamsList simulates the real-server
-// admin-key case: /memberships returns rows for teams the actor
-// can't actually read (orphans or admin-bypass leakage). The CLI
-// must drop those rows, the source of truth for "teams I can see"
-// is /teams, not /memberships.
-func TestListMyMemberships_KeyedOnTeamsList(t *testing.T) {
-	// /teams returns only Personal, the actor isn't a member of
-	// the "other" team so the team READ policy filters it out.
-	teamsWithOnlyPersonal := `{
+// TestListMyMemberships_SharedTeamShowsOwnRole pins the fix for the wrong
+// role in shared teams. `/memberships` returns every member's row of the
+// actor's teams, and the old client joined it against `/teams` taking the
+// first row per team, so in a shared team it could show a teammate's role.
+// This server answers the old pair as a server would, a teammate's viewer
+// row first, and `/memberships/mine` with the actor's own admin row; the
+// listing reads only the latter and gives one row per team with the
+// actor's role.
+func TestListMyMemberships_SharedTeamShowsOwnRole(t *testing.T) {
+	const teammateMID = "019db702-d000-73dc-a7cd-2c5e011f1d02"
+	allRows := `{
 	  "data": [
-	    {"type":"team","id":"` + personalTeamID + `","attributes":{"name":"Personal","personal":true,"ownership_model":"creator_retains","inserted_at":"2026-04-29T01:02:03Z"}}
+	    {"type":"membership","id":"` + teammateMID + `","attributes":{"role":"team_viewer","team_id":"` + otherTeamID + `","user_id":"u-2"}},
+	    {"type":"membership","id":"` + otherMID + `","attributes":{"role":"team_admin","team_id":"` + otherTeamID + `","user_id":"u-1"}},
+	    {"type":"membership","id":"` + personalMID + `","attributes":{"role":"team_owner","team_id":"` + personalTeamID + `","user_id":"u-1"}}
 	  ],
 	  "links": {"next": null}
 	}`
-	cfg, stop := twoEndpointMux(t, jsonAPIMembershipsBody, teamsWithOnlyPersonal)
+	teamsBody := `{
+	  "data": [
+	    {"type":"team","id":"` + personalTeamID + `","attributes":{"name":"Personal","personal":true,"ownership_model":"creator_retains"}},
+	    {"type":"team","id":"` + otherTeamID + `","attributes":{"name":"Engineering","personal":false,"ownership_model":"team_retains"}}
+	  ],
+	  "links": {"next": null}
+	}`
+	var oldReads []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/memberships", func(w http.ResponseWriter, r *http.Request) {
+		oldReads = append(oldReads, r.URL.Path)
+		_, _ = w.Write([]byte(allRows))
+	})
+	mux.HandleFunc("/teams", func(w http.ResponseWriter, r *http.Request) {
+		oldReads = append(oldReads, r.URL.Path)
+		_, _ = w.Write([]byte(teamsBody))
+	})
+	mux.HandleFunc("/memberships/mine", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(jsonAPIMyMembershipsBody))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	cfg := Config{APIURL: srv.URL}
+
+	got, err := ListMyMemberships(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("ListMyMemberships: %v", err)
+	}
+	perTeam := map[string]int{}
+	for _, m := range got {
+		perTeam[m.TeamID]++
+	}
+	if len(got) != 2 || perTeam[personalTeamID] != 1 || perTeam[otherTeamID] != 1 {
+		t.Fatalf("want one membership per team, got %+v", got)
+	}
+	for _, m := range got {
+		if m.TeamID == otherTeamID && (m.Role != memberRoleAdmin || m.ID != otherMID) {
+			t.Errorf("shared team row = %q (%s), want the actor's own %q (%s)", m.Role, m.ID, memberRoleAdmin, otherMID)
+		}
+	}
+	if len(oldReads) != 0 {
+		t.Errorf("the listing must read only /memberships/mine, also read %v", oldReads)
+	}
+
+	role, err := GetMyRoleOnTeam(context.Background(), cfg, otherTeamID)
+	if err != nil {
+		t.Fatalf("GetMyRoleOnTeam: %v", err)
+	}
+	if role != memberRoleAdmin {
+		t.Errorf("GetMyRoleOnTeam = %q, want %q", role, memberRoleAdmin)
+	}
+}
+
+// TestListMyMemberships_ServerErrorIsAnError: a failed read is an error,
+// never a silently empty or role-less list.
+func TestListMyMemberships_ServerErrorIsAnError(t *testing.T) {
+	cfg, stop := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/vnd.api+json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"errors":[{"status":"500","detail":"db down"}]}`))
+	})
+	defer stop()
+
+	got, err := ListMyMemberships(context.Background(), cfg)
+	if err == nil {
+		t.Fatalf("expected an error when /memberships/mine 500s, got %+v", got)
+	}
+	if !errors.Is(err, ErrServer) {
+		t.Errorf("err should wrap ErrServer, got %v", err)
+	}
+	if got != nil {
+		t.Errorf("no rows on error, got %+v", got)
+	}
+}
+
+// TestListMyMemberships_EmptyListIsEmptyNotNil: no memberships is an
+// empty slice, so `teams list --json` prints [] rather than null.
+func TestListMyMemberships_EmptyListIsEmptyNotNil(t *testing.T) {
+	cfg, stop := myMembershipsServer(t, `{"data":[]}`)
 	defer stop()
 
 	got, err := ListMyMemberships(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("ListMyMemberships: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("want 1 row keyed on readable teams, got %d", len(got))
-	}
-	if got[0].TeamID != personalTeamID {
-		t.Errorf("returned team_id = %q, want %q", got[0].TeamID, personalTeamID)
-	}
-	if got[0].Team == nil || !got[0].Team.Personal {
-		t.Errorf("Personal team metadata wrong: %+v", got[0].Team)
+	if got == nil || len(got) != 0 {
+		t.Errorf("want an empty non-nil slice, got %#v", got)
 	}
 }
 
-// TestListMyMemberships_TeamsCallReturnsError confirms that a /teams
-// failure (the source of truth) propagates as an error rather than
-// silently masking the outage. The user needs to know the team list
-// is unavailable, not be shown a stale or empty rendering.
-func TestListMyMemberships_TeamsCallReturnsError(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/memberships", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(jsonAPIMembershipsBody))
-	})
-	mux.HandleFunc("/teams", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`{"errors":[{"detail":"db down"}]}`))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	cfg := Config{APIURL: srv.URL}
-
-	if _, err := ListMyMemberships(context.Background(), cfg); err == nil {
-		t.Fatal("expected error when /teams 500s")
-	}
-}
-
-// TestListMyMemberships_MembershipsCallSoftFails: /teams is the
-// source of truth, so the team list still renders if /memberships is
-// down. Roles come back empty in that scenario.
-func TestListMyMemberships_MembershipsCallSoftFails(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/memberships", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`{"errors":[{"detail":"db down"}]}`))
-	})
-	mux.HandleFunc("/teams", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(jsonAPITeamsListBody))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	cfg := Config{APIURL: srv.URL}
-
-	got, err := ListMyMemberships(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("ListMyMemberships should not error when /memberships 500s: %v", err)
-	}
-	if len(got) != 2 {
-		t.Errorf("want 2 teams even with /memberships down, got %d", len(got))
-	}
-	for _, m := range got {
-		if m.Team == nil {
-			t.Errorf("Team should be populated from /teams; got nil")
+// TestListMyMemberships_PaginationWalksLinksNext: the route is unpaginated
+// today, but a `links.next` the server sends is followed and the pages
+// combined in order.
+func TestListMyMemberships_PaginationWalksLinksNext(t *testing.T) {
+	cfg, stop := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/memberships/mine" {
+			t.Errorf("unexpected path %q", r.URL.Path)
 		}
-		if m.Role != "" {
-			t.Errorf("Role should be empty under /memberships outage; got %q", m.Role)
-		}
-	}
-}
-
-// TestListMyMemberships_PaginationWalksMultiplePages confirms the
-// walker follows links.next on both endpoints. Each endpoint returns
-// two pages; the CLI must combine them.
-func TestListMyMemberships_PaginationWalksMultiplePages(t *testing.T) {
-	mux := http.NewServeMux()
-	var page atomicCounter
-	mux.HandleFunc("/memberships", func(w http.ResponseWriter, r *http.Request) {
-		// First call returns page 1 with a next link; subsequent
-		// call follows the cursor. Keying by page[after] presence
-		// keeps the harness simple.
 		if !strings.Contains(r.URL.RawQuery, "page[after]") {
-			page1 := `{
-			  "data": [{"type":"membership","id":"m-1","attributes":{"role":"team_owner","team_id":"` + personalTeamID + `","inserted_at":"2026-04-29T01:02:03Z","updated_at":"2026-04-29T01:02:03Z"}}],
-			  "links": {"next": "` + serverURL(r) + `/memberships?page[after]=cursor1"}
-			}`
-			_, _ = w.Write([]byte(page1))
+			_, _ = w.Write([]byte(`{
+			  "data": [{"type":"membership","id":"m-1","attributes":{"role":"team_owner","team_id":"` + personalTeamID + `","team_name":"Personal","team_personal":true}}],
+			  "links": {"next": "` + serverURL(r) + `/memberships/mine?page[after]=cursor1"}
+			}`))
 			return
 		}
-		page2 := `{
-		  "data": [{"type":"membership","id":"m-2","attributes":{"role":"team_admin","team_id":"` + otherTeamID + `","inserted_at":"2026-04-30T01:02:03Z","updated_at":"2026-04-30T01:02:03Z"}}],
+		_, _ = w.Write([]byte(`{
+		  "data": [{"type":"membership","id":"m-2","attributes":{"role":"team_admin","team_id":"` + otherTeamID + `","team_name":"Engineering","team_personal":false}}],
 		  "links": {"next": null}
-		}`
-		_, _ = w.Write([]byte(page2))
+		}`))
 	})
-	mux.HandleFunc("/teams", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(jsonAPITeamsListBody))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	_ = page
-	cfg := Config{APIURL: srv.URL}
+	defer stop()
 
 	got, err := ListMyMemberships(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("ListMyMemberships: %v", err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("want 2 memberships across 2 pages, got %d", len(got))
-	}
-	// Production output is sorted by team id for stability, both
-	// memberships must be present, but order is determined by
-	// teamID, not by which page the membership came from.
-	ids := map[string]bool{}
-	for _, m := range got {
-		ids[m.ID] = true
-	}
-	if !ids["m-1"] || !ids["m-2"] {
-		t.Errorf("pagination missed a row, got %+v", got)
+	if len(got) != 2 || got[0].ID != "m-1" || got[1].ID != "m-2" {
+		t.Fatalf("want m-1 then m-2 across 2 pages, got %+v", got)
 	}
 }
 
@@ -309,25 +284,15 @@ func serverURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// atomicCounter is a tiny helper kept untyped to avoid pulling in
-// sync/atomic for a single test fixture.
-type atomicCounter int
-
 func TestListMyMemberships_TenantHeaderForwarded(t *testing.T) {
-	mux := http.NewServeMux()
-	check := func(label string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("tenant") != personalTeamID {
-				t.Errorf("%s: expected tenant header %q, got %q", label, personalTeamID, r.Header.Get("tenant"))
-			}
-			_, _ = w.Write([]byte(`{"data":[]}`))
+	cfg, stop := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("tenant") != personalTeamID {
+			t.Errorf("expected tenant header %q, got %q", personalTeamID, r.Header.Get("tenant"))
 		}
-	}
-	mux.HandleFunc("/memberships", check("memberships"))
-	mux.HandleFunc("/teams", check("teams"))
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	cfg := Config{APIURL: srv.URL, Team: personalTeamID}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	})
+	defer stop()
+	cfg.Team = personalTeamID
 
 	if _, err := ListMyMemberships(context.Background(), cfg); err != nil {
 		t.Fatalf("ListMyMemberships: %v", err)
@@ -451,8 +416,8 @@ func TestDoGet_404NotFound(t *testing.T) {
 }
 
 func TestDoGet_429RateLimitPropagated(t *testing.T) {
-	// /teams is the first call ListMyMemberships makes, so the rate-
-	// limit response on that endpoint propagates through. The refusal is
+	// ListMyMemberships makes one read, so the rate-limit response on it
+	// propagates through. The refusal is
 	// the contract's request-rate-plug shape; its Retry-After is over the
 	// retry cap so the transport surfaces it after one attempt instead of
 	// sleeping.
@@ -492,8 +457,6 @@ func TestParseAPIError_HTMLFallback(t *testing.T) {
 	})
 	defer stop()
 
-	// /teams fails first (source of truth), so the HTML fallback
-	// surfaces here.
 	_, err := ListMyMemberships(context.Background(), cfg)
 	apiErr, ok := err.(*APIError)
 	if !ok {
@@ -505,7 +468,7 @@ func TestParseAPIError_HTMLFallback(t *testing.T) {
 }
 
 func TestGetMyRoleOnTeam_FoundAndMissing(t *testing.T) {
-	cfg, stop := twoEndpointMux(t, jsonAPIMembershipsBody, jsonAPITeamsListBody)
+	cfg, stop := myMembershipsServer(t, jsonAPIMyMembershipsBody)
 	defer stop()
 
 	role, err := GetMyRoleOnTeam(context.Background(), cfg, otherTeamID)
@@ -542,24 +505,31 @@ func TestFormatRole(t *testing.T) {
 	}
 }
 
-func TestParseMemberships_AttributeFallbackForTeamID(t *testing.T) {
-	// Some Ash configurations may emit team_id as an attribute rather
-	// than a relationship. Confirm the parser accepts both shapes.
+func TestParseMembershipsPage_RelationshipFallbackForTeamID(t *testing.T) {
+	// A row without a team_id attribute takes the team's id from
+	// relationships.team; null or missing calculations read as empty
+	// and false.
 	body := `{
 	  "data": [
 	    {
 	      "type": "membership",
 	      "id": "` + personalMID + `",
-	      "attributes": {"role": "team_member", "team_id": "` + personalTeamID + `"}
+	      "attributes": {"role": "team_member", "team_name": null, "can_submit": null},
+	      "relationships": {"team": {"data": {"type": "team", "id": "` + personalTeamID + `"}}}
 	    }
-	  ],
-	  "included": []
+	  ]
 	}`
-	got, err := parseMembershipsWithIncluded([]byte(body))
+	got, next, err := parseMembershipsPage([]byte(body))
 	if err != nil {
-		t.Fatalf("parseMembershipsWithIncluded: %v", err)
+		t.Fatalf("parseMembershipsPage: %v", err)
 	}
-	if len(got) != 1 || got[0].TeamID != personalTeamID {
-		t.Errorf("expected attribute-form team_id=%q, got %+v", personalTeamID, got)
+	if next != "" {
+		t.Errorf("next = %q, want empty", next)
+	}
+	if len(got) != 1 || got[0].TeamID != personalTeamID || got[0].Team == nil || got[0].Team.ID != personalTeamID {
+		t.Fatalf("expected relationship-form team_id=%q, got %+v", personalTeamID, got)
+	}
+	if got[0].CanSubmit || got[0].WebDefault || got[0].Team.Name != "" || got[0].Team.Personal {
+		t.Errorf("null or missing attributes should read as zero values, got %+v / %+v", got[0], got[0].Team)
 	}
 }

@@ -19,16 +19,13 @@ const (
 	testTeamPersonalMID = "019dbe00-0000-7000-8000-000000000000"
 	testTeamOtherMID    = "019dbe00-0000-7000-8000-000000000001"
 
+	// testMembershipsBody is `GET /api/json/memberships/mine`: the
+	// actor's own rows, each with its team's name, personal flag and
+	// ownership model, can_submit and web_default.
 	testMembershipsBody = `{
   "data": [
-    {"type":"membership","id":"` + testTeamPersonalMID + `","attributes":{"role":"team_owner"},
-     "relationships":{"team":{"data":{"type":"team","id":"` + testTeamPersonalID + `"}}}},
-    {"type":"membership","id":"` + testTeamOtherMID + `","attributes":{"role":"team_admin"},
-     "relationships":{"team":{"data":{"type":"team","id":"` + testTeamOtherID + `"}}}}
-  ],
-  "included": [
-    {"type":"team","id":"` + testTeamPersonalID + `","attributes":{"name":"Personal","personal":true,"ownership_model":"creator_retains","inserted_at":"2026-04-29T01:02:03Z"}},
-    {"type":"team","id":"` + testTeamOtherID + `","attributes":{"name":"Engineering","personal":false,"ownership_model":"creator_retains","inserted_at":"2026-04-30T01:02:03Z"}}
+    {"type":"membership","id":"` + testTeamPersonalMID + `","attributes":{"role":"team_owner","team_id":"` + testTeamPersonalID + `","team_name":"Personal","team_personal":true,"team_ownership_model":"creator_retains","can_submit":true,"web_default":true}},
+    {"type":"membership","id":"` + testTeamOtherMID + `","attributes":{"role":"team_viewer","team_id":"` + testTeamOtherID + `","team_name":"Engineering","team_personal":false,"team_ownership_model":"creator_retains","can_submit":false,"web_default":false}}
   ]
 }`
 
@@ -39,28 +36,13 @@ const (
 // startTeamServer mirrors startBeaconServer (cmd/beacons_test.go) for the
 // team JSON:API surface. Routes match the production layout under
 // <base_url>/api/json/... so tests pass --base-url <srv.URL>. The
-// production CLI flow makes two parallel requests, `/teams` and
-// `/memberships`, and joins client-side; the harness serves both.
+// membership listing is the one read `GET /memberships/mine`.
 func startTeamServer(t *testing.T) (string, func()) {
 	t.Helper()
-	const teamsListBody = `{
-	  "data": [
-	    {"type":"team","id":"` + testTeamPersonalID + `","attributes":{"name":"Personal","personal":true,"ownership_model":"creator_retains","inserted_at":"2026-04-29T01:02:03Z"}},
-	    {"type":"team","id":"` + testTeamOtherID + `","attributes":{"name":"Engineering","personal":false,"ownership_model":"creator_retains","inserted_at":"2026-04-30T01:02:03Z"}}
-	  ],
-	  "links": {"next": null}
-	}`
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/json/memberships", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/json/memberships/mine", func(w http.ResponseWriter, r *http.Request) {
 		requireBearer(t, r)
 		_, _ = w.Write([]byte(testMembershipsBody))
-	})
-	// ServeMux prefers the more specific exact pattern `/api/json/teams`
-	// (list) over the subtree pattern `/api/json/teams/` (single
-	// resource), independent of registration order.
-	mux.HandleFunc("/api/json/teams", func(w http.ResponseWriter, r *http.Request) {
-		requireBearer(t, r)
-		_, _ = w.Write([]byte(teamsListBody))
 	})
 	mux.HandleFunc("/api/json/teams/"+testTeamPersonalID, func(w http.ResponseWriter, r *http.Request) {
 		requireBearer(t, r)
@@ -95,6 +77,31 @@ func TestCLI_Teams_List_JSON(t *testing.T) {
 	}
 	if len(got) != 2 {
 		t.Fatalf("want 2 memberships, got %d", len(got))
+	}
+	// Personal first, then by privilege rank: the viewer row is second.
+	// Each row carries can_submit and web_default as the server gave them.
+	wants := []struct {
+		teamID, role, name string
+		canSubmit, webDef  bool
+	}{
+		{testTeamPersonalID, "team_owner", "Personal", true, true},
+		{testTeamOtherID, "team_viewer", "Engineering", false, false},
+	}
+	for i, w := range wants {
+		row := got[i]
+		if row["team_id"] != w.teamID || row["role"] != w.role {
+			t.Errorf("row %d = %v / %v, want %s / %s", i, row["team_id"], row["role"], w.teamID, w.role)
+		}
+		if cs, ok := row["can_submit"].(bool); !ok || cs != w.canSubmit {
+			t.Errorf("row %d can_submit = %#v, want %v", i, row["can_submit"], w.canSubmit)
+		}
+		if wd, ok := row["web_default"].(bool); !ok || wd != w.webDef {
+			t.Errorf("row %d web_default = %#v, want %v", i, row["web_default"], w.webDef)
+		}
+		team, _ := row["team"].(map[string]any)
+		if team["name"] != w.name || team["id"] != w.teamID {
+			t.Errorf("row %d team = %#v, want name %q id %q", i, team, w.name, w.teamID)
+		}
 	}
 }
 
@@ -142,8 +149,8 @@ func TestCLI_Teams_Get_ByID_JSON(t *testing.T) {
 	if got.Name != "Engineering" {
 		t.Errorf("name = %q, want Engineering", got.Name)
 	}
-	if got.Role != "team_admin" {
-		t.Errorf("role = %q, want team_admin", got.Role)
+	if got.Role != "team_viewer" {
+		t.Errorf("role = %q, want team_viewer", got.Role)
 	}
 	if got.Personal {
 		t.Errorf("Engineering should not be personal")

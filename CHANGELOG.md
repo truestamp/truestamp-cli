@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is the new failure code `item_move_refused`, with the server's code as
   `server_code` and `retryable` true only for `item_move_conflict`.
 
+### Fixed
+
+- `teams list` shows your own role in shared teams.
+
 ### Security
 
 - **Go toolchain bumped to 1.27.5.** Go 1.27.4 carried four standard

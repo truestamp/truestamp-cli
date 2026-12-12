@@ -86,7 +86,7 @@ sharing one event stream (`internal/console/app.go`, `pane` enum +
    `item.*` state transitions flowing in below. Starting a fresh form
    removes the item's stream again.
 
-3. **Teams** (key `3`): the membership table (`GET /memberships`),
+3. **Teams** (key `3`): the membership table (`GET /memberships/mine`),
    with the active team marked from the shared `activeScope`. `enter`
    sets the cursor's team active: it reopens the event stream for that
    team (the `tenant` header), the new stream replacing the old once
