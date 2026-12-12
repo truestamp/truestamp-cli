@@ -24,10 +24,11 @@ import (
 // A command run with --json that fails prints exactly one object on
 // standard output: {"code", "message"}, plus "http_status" when an HTTP
 // refusal caused the failure, plus the members a few failures carry
-// (items create's claims_reasons and other_errors, its retryable, the
-// sub_reason of a malformed_json input). code is one of errorCodes, the
-// closed registry `truestamp schema get error-codes` publishes, and
-// message is the sentence the text rendering prints.
+// (items create's claims_reasons and other_errors, its retryable, items
+// move's server_code and retryable, the sub_reason of a malformed_json
+// input). code is one of errorCodes, the closed registry `truestamp schema
+// get error-codes` publishes, and message is the sentence the text
+// rendering prints.
 //
 // The object is built by failureRecord and written by Execute, nowhere
 // else. A command or renderer that fails under --json returns a *cliError
@@ -54,6 +55,7 @@ const (
 	codeNetworkError         = "network_error"
 	codeClaimsRefused        = "claims_refused"
 	codeItemCodeUnavailable  = items.CodeItemCodeUnavailable
+	codeItemMoveRefused      = "item_move_refused"
 	codeTeamLimitReached     = "team_limit_reached"
 	codeOwnershipNotEntitled = "ownership_not_entitled"
 	codeMalformedJSON        = "malformed_json"
@@ -85,6 +87,7 @@ var errorCodes = []errorCode{
 	{codeNetworkError, "the server could not be reached, or gave no HTTP answer"},
 	{codeClaimsRefused, "items create: the server refused the claims; claims_reasons lists each rule broken, and nothing was created"},
 	{codeItemCodeUnavailable, "items create: no item code could be issued and nothing was created; the same request may be sent again (retryable)"},
+	{codeItemMoveRefused, "items move: the server refused the move for the item's or the teams' state; server_code names which (item_move_state, item_move_same_team, item_move_team_retains, item_move_conflict), retryable is true only for item_move_conflict, and nothing was moved"},
 	{codeTeamLimitReached, "teams create: the plan allows no more teams"},
 	{codeOwnershipNotEntitled, "teams create: the plan does not include the ownership model asked for"},
 	{codeMalformedJSON, "the input is not JSON as a Truestamp verifier reads it (SPEC.md section 10.1); sub_reason names the rule it breaks"},

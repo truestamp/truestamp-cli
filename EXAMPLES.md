@@ -2295,24 +2295,46 @@ of 1, and forwards everything else. The ceiling is the server's: it lowers
 a page above 250 to 250 rather than refusing it, and the listing says so
 when a page follows (see [Paging lists](#paging-lists)).
 
-Only three attributes are mutable: visibility, tags, and the owning team.
-Claims are immutable because `claims_hash` is bound into the item's hash,
-and there is no flag on `update` that can reach them. `update` takes the
-item by its UUIDv7 id, its item code or its `item_hash`, resolves a code or
-a hash with one read, and changes the item by its UUIDv7 id. Substitute one of your own items for the
-one below: these three lines change stored state.
+Only two attributes are mutable: visibility and tags. The team an item is
+in changes with `items move`, below. Claims are immutable because
+`claims_hash` is bound into the item's hash, and there is no flag on
+`update` that can reach them. `update` takes the item by its UUIDv7 id, its
+item code or its `item_hash`, resolves a code or a hash with one read, and
+changes the item by its UUIDv7 id. Substitute one of your own items for the
+one below: these two lines change stored state.
 
 ```sh
 truestamp items update 1TQ3A92M2RM14M4G --visibility public
 truestamp items update 1TQ3A92M2RM14M4G --tags q3,contracts
-
-# Move it to another team. --to-team, not the root --team: that one says
-# which tenant scopes the request.
-truestamp items update 1TQ3A92M2RM14M4G --to-team 01a0db60-0000-7000-8000-000000000002
 ```
 
-Each prints the item card as it now stands. With none of the three flags it
-refuses: `nothing to update: pass --visibility, --tags or --to-team`.
+Each prints the item card as it now stands. With neither flag it refuses:
+`nothing to update: pass --visibility or --tags`.
+
+`items move` moves an item you own to another of your teams. `--to-team`
+names the destination by its UUIDv7 id, and the move runs in that team:
+it is the request's tenant. The root `--team` never names the
+destination; it names the team in scope, where an item code or an
+`item_hash` is looked up, so a move by code or hash needs `--team` to be
+the team the item is in now (or that team as your default). A UUIDv7 id is
+sent with no lookup. You need write access in both teams, and an item a
+team owns does not move. Again with your own item in place of this one:
+
+```sh
+# By the UUIDv7 id: one request, in the destination team.
+truestamp items move 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --to-team 01a0db60-0000-7000-8000-000000000002
+
+# By the item code: read in the team it is in now, then moved.
+truestamp items move 1TQ3A92M2RM14M4G --team 01a0db60-0000-7000-8000-000000000001 --to-team 01a0db60-0000-7000-8000-000000000002
+```
+
+It prints the item card as it reads in the destination team. When the
+server refuses the move for the item's or the teams' state (an item not
+yet committed, a move to the team it is in, a team that keeps ownership of
+its items, or an item that changed during the move), nothing is moved,
+and the CLI prints the server's reason and its code; under `--json` the
+failure is `item_move_refused`, with the server's code as `server_code`
+and `retryable` true only for `item_move_conflict`.
 
 A server-reported state is a claim. The authoritative answer is a proof
 you check yourself, again with your own item in place of this one:
@@ -2615,7 +2637,7 @@ truestamp schema get item-code | head -6
 #
 #   alphabet  0123456789ABCDEFGHJKMNPQRSTVWXYZ
 #   length    16
-#   taken by  items get, items update, proofs get
+#   taken by  items get, items move, items update, proofs get
 #
 ```
 

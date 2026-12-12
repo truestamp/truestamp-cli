@@ -12,7 +12,7 @@ import "github.com/spf13/cobra"
 // can I do here?" with an auth error on a fresh machine.
 var itemsCmd = &cobra.Command{
 	Use:   "items",
-	Short: "Create, list, and update timestamped items",
+	Short: "Create, list, update, and move timestamped items",
 	Long: `An item is what Truestamp timestamps.
 
 You submit claims, optionally including a hash of a file you keep

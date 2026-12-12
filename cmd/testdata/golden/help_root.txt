@@ -15,7 +15,7 @@ Truestamp resources:
   beacons     Read-only: public randomness over finalized blocks
   blocks      Read-only: Truestamp's block chain
   entropy     Read-only: public entropy observations (NIST, Stellar, Bitcoin, drand)
-  items       Create, list, and update timestamped items
+  items       Create, list, update, and move timestamped items
   keys        Read-only: Truestamp's published signing keys
   proofs      Get proofs
   teams       List, create, and switch teams

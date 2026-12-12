@@ -33,8 +33,8 @@ a committed item. --pending keeps the items still on their way into a
 block, those created or processing; a redacted or deleted item is neither.
 
 Each row gives the item's id and its item code, whole: the code, from the
-API, names the item on its web pages and in 'items get', 'items update'
-and 'proofs get'.
+API, names the item on its web pages and in 'items get', 'items update',
+'items move' and 'proofs get'.
 
 Commitment state is a column here rather than a separate 'status'
 command. A server-reported state is a claim; a verified proof is
@@ -121,25 +121,18 @@ server updates an item only by its UUIDv7 id, so a code or an item_hash is
 first read with one GET, whose item must carry that code or that whole
 item_hash, and the update is then sent by the id that item gives.
 
-Only three attributes are mutable, and the server enforces this:
-visibility, tags, and the owning team. An item's claims, including its
-name and description, which live inside claims, are immutable, because
+Only two attributes are mutable, and the server enforces this:
+visibility and tags. An item's claims, including its name and
+description, which live inside claims, are immutable, because
 claims_hash covers them and the item hash binds claims_hash into its
 block's Merkle tree. There is no flag here that can reach a hashed
-field.
-
---to-team moves the item to a different team you are a member of. It is
-deliberately NOT the root --team flag: that one says which tenant scopes
-the request, and letting one word mean both would make
-'items update <id> --team ""', a perfectly ordinary way to scope a
-request, silently mean "move this item to team ''". One word, one
-meaning.
+field. The item's team changes with 'items move', the server's own
+action for it.
 
 Examples:
   truestamp items update 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --visibility public
   truestamp items update 9WBPKNV7SCP87VZW --visibility team
-  truestamp items update 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --tags q3,contracts
-  truestamp items update 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --to-team 019dbd00-0000-7000-8000-000000000000`,
+  truestamp items update 01a0db66-c2e0-78a4-b8cc-12b11bc97493 --tags q3,contracts`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := requireAuth(cmd); err != nil {
@@ -164,15 +157,6 @@ Examples:
 			raw, _ := cmd.Flags().GetStringSlice("tags")
 			t := items.NormalizeTags(raw)
 			opts.Tags = &t
-		}
-		if cmd.Flags().Changed("to-team") {
-			v, _ := cmd.Flags().GetString("to-team")
-			// Checked before any request, as teams get and teams use check a
-			// team id.
-			if !ids.IsUUIDv7Text(v) {
-				return fmt.Errorf("%q is no team id: --to-team takes a team's UUIDv7 id (e.g. 019dbd00-0000-7000-8000-000000000000)", v)
-			}
-			opts.TeamID = &v
 		}
 		if opts.Empty() {
 			return items.ErrNothingToUpdate
@@ -212,17 +196,22 @@ func itemRefArg(verb, typed string) (proof.IDType, string, error) {
 var errDifferentItem = errors.New("the server returned a different item")
 
 // getItemByRef reads the item ref names, of shape shape, with one GET by
-// ref as given, and returns it once it is the item named: for an item
-// code, an item whose item_code is ref; for an item_hash, one whose
-// item_hash is ref, all of it; and for either, one whose id is a UUIDv7,
-// the only reference the app's update route reads. Any other answer is
-// errDifferentItem. A refusal of the GET is rendered as every API
-// refusal is.
+// ref as given, and returns it once it is the item named (checkItemRef).
+// A refusal of the GET is rendered as every API refusal is.
 func getItemByRef(cmd *cobra.Command, shape proof.IDType, ref string) (*items.Item, error) {
 	it, err := items.Get(cmd.Context(), appConfig.APIURL, appConfig.Team, ref)
 	if err != nil {
 		return nil, renderAPIError(cmd, err, "item")
 	}
+	return checkItemRef(shape, ref, it)
+}
+
+// checkItemRef returns it once it is the item ref, of shape shape, names:
+// for an item code, an item whose item_code is ref; for an item_hash, one
+// whose item_hash is ref, all of it; and for either, one whose id is a
+// UUIDv7, the only reference the app's update and move routes read. Any
+// other answer is errDifferentItem.
+func checkItemRef(shape proof.IDType, ref string, it *items.Item) (*items.Item, error) {
 	switch {
 	case shape == proof.IDTypeItemCode && it.ItemCode != ref:
 		return nil, fmt.Errorf("%w: asked for the item code %s, answered with an item whose item code is %q", errDifferentItem, ref, it.ItemCode)
@@ -358,7 +347,6 @@ func init() {
 	uf := itemsUpdateCmd.Flags()
 	uf.String("visibility", "", `Item visibility: "private", "team", or "public"`)
 	uf.StringSlice("tags", nil, "Replace the item's tags (comma-separated or repeated)")
-	uf.String("to-team", "", "Move the item to this team (not the same as the root --team, which scopes the request)")
 
 	for _, c := range []*cobra.Command{itemsListCmd, itemsGetCmd, itemsUpdateCmd} {
 		addRecordOutputFlags(c)

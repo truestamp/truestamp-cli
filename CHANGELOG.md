@@ -12,6 +12,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`items update --to-team` is replaced by `items move`.** The server
+  moves an item only through its own action and route, `PATCH
+  /items/:id/move`, and `PATCH /items/:id` no longer accepts `team_id`, so
+  `items update` sets visibility and tags only and `--to-team` is an
+  unknown flag there. `truestamp items move <id-code-or-hash> --to-team
+  <team-id>` moves an item you own to another team you can write in. The
+  request runs in the destination team: `--to-team` is its tenant and its
+  `team_id`. A UUIDv7 id is sent as it is; an item code or an `item_hash`
+  is first read in the team in scope (the root `--team`, or the default
+  team), where the server looks it up, and a 404 there says to pass
+  `--team` with the team the item is in now or to name the item by its
+  UUIDv7 id. A refusal for the item's or the teams' state prints the
+  server's reason and code and says nothing was moved; under `--json` it
+  is the new failure code `item_move_refused`, with the server's code as
+  `server_code` and `retryable` true only for `item_move_conflict`.
+
 ### Security
 
 - **Go toolchain bumped to 1.27.5.** Go 1.27.4 carried four standard
