@@ -65,7 +65,7 @@ This repo is managed with **[Jujutsu (jj)](https://jj-vcs.github.io/)**, colocat
 | ---- | --- | ----- |
 | See working-copy state | `jj st` / `jj log` | `git status` |
 | See the diff | `jj diff [-r @]` | `git diff` (works but jj is canonical) |
-| Set / amend the commit message | `jj desc -r @ -m '...'` (via the `/jj-desc` skill) | `git commit -m`, `git commit --amend` |
+| Set / amend the commit message | `jj desc -r @` (via the `/jj-desc` skill) | `git commit -m`, `git commit --amend` |
 | Start a new logical change | `jj new` | `git checkout -b` |
 | Move work between changes | `jj squash` / `jj split` / `jj squash --from X --to Y` | `git rebase -i`, `git reset` |
 | Push a branch / bookmark | `jj git push` | `git push` |
@@ -73,7 +73,7 @@ This repo is managed with **[Jujutsu (jj)](https://jj-vcs.github.io/)**, colocat
 
 Read-only `git log`, `git show`, `git diff`, `git blame`, and `gh ...` commands are fine: jj and git share the same object store. **Mutating git commands** (`git commit`, `git checkout -b`, `git reset`, `git rebase`, `git push`) should be avoided in favour of their jj equivalents so the jj operation log and bookmarks stay coherent.
 
-**Writing commit descriptions:** use the `/jj-desc` skill (installed at the user level, in `~/.claude/skills/jj-desc/`): it analyses the diff, drafts a 50/72 message in imperative mood, and runs `jj desc -r <ID> -m '...'` after a single confirmation.
+**Writing commit descriptions:** use the `/jj-desc` skill (installed at the user level, in `~/.claude/skills/jj-desc/`): it analyses the diff, drafts a 50/72 message in imperative mood, and applies it with `jj desc` without asking.
 
 ## How to Build and Run
 
