@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server's reason and code and says nothing was moved; under `--json` it
   is the new failure code `item_move_refused`, with the server's code as
   `server_code` and `retryable` true only for `item_move_conflict`.
+- **Dependencies and tools bumped.** bubbletea 2.4.1, go-keyring 0.2.9
+  (its macOS backend now refuses a keychain write that `security -i`
+  would split), golang.org/x/crypto 0.62.0 and golang.org/x/{mod,sync,
+  sys,term}. Tools: GoReleaser 2.20.6 (three advisories about secrets in
+  its logs, one of them fine-grained GitHub tokens like the one the
+  release uses), cosign 3.1.7, syft 1.58.0, Task 3.55.0, govulncheck
+  1.11.0 and shellcheck 0.12.0. Workflows: `jdx/mise-action` v5.6.2 and
+  `github/codeql-action` v4.39.7 (GHSA-r4rr-x8p7-qv2x). pflag stays at
+  1.0.10: 1.1.0 is still its latest release, and spf13/pflag#454 is
+  open; #544 is fixed but not released.
 
 ### Fixed
 
