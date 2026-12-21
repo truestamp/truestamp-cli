@@ -813,9 +813,12 @@ tasks:
   # SOURCE, one line holding the full id of the commit and a newline.
   # internal/registry's walk tests read the copy, and its copy test holds
   # the file to the SHA-256 of the file at the commit SOURCE names, so a sync
-  # of another commit changes that test too. The default commit is the one
-  # the spec's reference verifier pins in its elixir/mix.lock, so the known
-  # answers are those of the library the reference walks with.
+  # of another commit changes that test too. The default commit, 0862f3e, is
+  # a 0.1.0 commit, whose layout the walk tests read; the file has the same
+  # bytes at 0c08983, which the spec and its reference verifier pinned until
+  # they moved to the tag v0.2.0. SPEC.md section 5.1 cites the file at
+  # v0.2.0, whose trees leaf-0 to leaf-8 hold the same leaves, roots, paths
+  # and binary proofs in another layout.
   #
   # As for the spec, only a commit on the library's main is taken, unless
   # MERKLE_ALLOW_OFF_MAIN=1. The file is read from the commit, never from the
@@ -832,11 +835,11 @@ tasks:
   # Run it by hand before landing a sync. It stays out of CI, which has no
   # copy of the library to read.
   #
-  #   task merkle-vectors-sync                         # ../truestamp-merkle-ex at the commit the spec pins
+  #   task merkle-vectors-sync                         # ../truestamp-merkle-ex at 0862f3e, a 0.1.0 commit
   #   task merkle-vectors-sync MERKLE_REV=<commit> MERKLE_REPO=<absolute path>
   #   task merkle-vectors-check [MERKLE_REPO=<absolute path>]
   merkle-vectors-sync:
-    desc: "Copy vectors/merkle.json of truestamp-merkle-ex at one commit on its main into testdata/merkle/ with SOURCE (MERKLE_REPO=../truestamp-merkle-ex, MERKLE_REV=0862f3e96f670ef605bdfa4077c96039040e585f, the commit the spec's elixir/mix.lock pins; from a worktree MERKLE_REPO must be absolute; MERKLE_ALLOW_OFF_MAIN=1 takes a commit not on main)."
+    desc: "Copy vectors/merkle.json of truestamp-merkle-ex at one commit on its main into testdata/merkle/ with SOURCE (MERKLE_REPO=../truestamp-merkle-ex, MERKLE_REV=0862f3e96f670ef605bdfa4077c96039040e585f, a 0.1.0 commit, whose layout the walk tests read; from a worktree MERKLE_REPO must be absolute; MERKLE_ALLOW_OFF_MAIN=1 takes a commit not on main)."
     silent: true
     env:
       MERKLE_REPO: '{{.MERKLE_REPO | default "../truestamp-merkle-ex"}}'

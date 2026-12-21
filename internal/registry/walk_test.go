@@ -51,8 +51,8 @@ func TestWalk_TheLibraryHashesUnderTheRegistrysBytes(t *testing.T) {
 }
 
 // The Merkle known answers, testdata/merkle/merkle.json, as
-// truestamp-merkle-ex's README defines its members. Integers above
-// 2^53 stay exact as the jsontext.Value each is written as.
+// truestamp-merkle-ex's README at merkleCommit defines its members.
+// Integers above 2^53 stay exact as the jsontext.Value each is written as.
 type merkleVectors struct {
 	Description string `json:"description"`
 	Constants   struct {
