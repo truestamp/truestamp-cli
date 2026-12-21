@@ -10,10 +10,10 @@
 # each bump and what it fixed.
 # Re-run `task vuln-check` after every Go bump.
 go 1.27.5
-goreleaser 2.20.3
-cosign 3.1.6
-shellcheck 0.11.0
-syft 1.57.2
+goreleaser 2.20.6
+cosign 3.1.7
+shellcheck 0.12.0
+syft 1.58.0
 caddy 2.11.9
 # go-task (the `task` runner). Pinned so CI installs it via mise and runs the
 # exact same Taskfile tasks developers run locally (`task lint`, `task gosec`,
@@ -21,7 +21,7 @@ caddy 2.11.9
 # for every tool version in both places: CI no longer `go install`s any linter
 # at `@latest`, so a fresh tool release can't break CI on unchanged code and a
 # local run can never disagree with CI on tool versions.
-aqua:go-task/task 3.54.0
+aqua:go-task/task 3.55.0
 # Go quality and vulnerability tooling, run by `task lint` (staticcheck +
 # gosec) and `task vuln-check` (govulncheck) both locally AND in CI (CI invokes
 # these same tasks; see .github/workflows/ci.yml). Pinning via mise, rather
@@ -36,4 +36,4 @@ aqua:go-task/task 3.54.0
 # intentionally, and re-run `task lint && task vuln-check` after each bump.
 staticcheck 2026.2.2
 aqua:securego/gosec 2.30.0
-go:golang.org/x/vuln/cmd/govulncheck 1.10.0
+go:golang.org/x/vuln/cmd/govulncheck 1.11.0
